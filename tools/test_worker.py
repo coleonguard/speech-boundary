@@ -1,9 +1,12 @@
-"""Exercise the single-file worker, with optional lab parity and warm timing checks."""
+"""Exercise the worker and its local ONNX files, with optional lab parity and timing checks."""
 
 import argparse
 import json
+import runpy
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -30,6 +33,19 @@ def examples():
 
 
 class WorkerTests(unittest.TestCase):
+    def test_standalone_deployment(self):
+        # The service can start from a different directory with just the worker and its models.
+        with tempfile.TemporaryDirectory() as tmp:
+            module = Path(tmp) / "speech_boundary.py"
+            shutil.copyfile(worker.__file__, module)
+            models = shutil.copytree(ROOT / "prod" / "models", module.parent / "models")
+            detect = runpy.run_path(str(module))["detect"]
+            clip = next(examples())
+            self.assertEqual(detect(clip), worker.detect(clip))
+            (models / "vad.onnx").unlink()
+            with self.assertRaisesRegex(FileNotFoundError, r"vad\.onnx"):
+                runpy.run_path(str(module))
+
     def test_inputs(self):
         for n in (0, 9, 959, 48000):
             data = worker.detect(np.zeros(n, dtype=np.int16), reduce_rumble=True)

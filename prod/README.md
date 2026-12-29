@@ -1,6 +1,13 @@
 # Speech boundary worker
 
-[Download speech_boundary.py](https://raw.githubusercontent.com/coleonguard/speech-boundary/main/prod/speech_boundary.py) and put it on the worker's Python path. This one file includes the four ONNX models for local repair, seed 1701. It runs offline on CPU. There is no model download, compiler, PyTorch dependency or dependency on the rest of this repository.
+Copy the entire `prod/` directory onto the worker's Python path. Keep [speech_boundary.py](speech_boundary.py), the [models/](models/) directory and the [Silero license](SILERO_LICENSE.txt) together. The worker loads four local ONNX files relative to the Python module at startup. It runs offline on CPU without PyTorch, a compiler or the rest of this repository.
+
+| Model | Role |
+|---|---|
+| [vad.onnx](models/vad.onnx) | Silero speech probabilities in each direction |
+| [pause.onnx](models/pause.onnx) | Speech and pause classification |
+| [gaps.onnx](models/gaps.onnx) | Gap scoring between adjacent speech intervals |
+| [edges.onnx](models/edges.onnx) | Start and stop refinement |
 
 **Use the current weights for noncommercial research only.** The training data includes L2-ARCTIC. For commercial use, obtain the necessary rights or retrain with cleared data. See the [data credits](../lab/prior/SOURCES.md) and [Silero MIT license](SILERO_LICENSE.txt).
 
@@ -9,7 +16,7 @@
 Install the [three runtime packages](requirements.txt) in a Python 3.12 environment. File input also requires FFmpeg on the worker's PATH.
 
 ```sh
-python -m pip install numpy==2.3.5 scipy==1.17.0 onnxruntime==1.23.2
+python -m pip install -r prod/requirements.txt
 ```
 
 Import once at process startup. Each call uses fresh audio state and reuses the loaded models.
@@ -49,4 +56,4 @@ python lab/offline.py tools/test_worker.py --compare --rounds 9
 
 On the three original MP3s, all 22 default segments matched the lab sample for sample. With the filter on, all 21 matched as well. Nine alternating warm runs took a median 271 ms for the worker and 498 ms for the lab over 74.475 seconds of 16 kHz PCM on an AMD EPYC 9V74 CPU. This measures all three calls together, excluding startup and decoding. The re-encoded demo audio can differ from the source MP3s. The comparison permits one sample (0.0625 ms) of floating-point rounding per boundary and requires identical segment counts.
 
-The final four lines are generated model data. Edit the readable Python above that block. To rebuild the data, install the lab dependencies, Silero VAD 6.3 and `onnx==1.20.0`, then run `python tools/export_worker.py` and repeat the comparison. The exporter rewrites only the four model assignments. It uses the pinned Silero network and the repository's edge, pause and gap checkpoints.
+To rebuild the models, install the lab dependencies, Silero VAD 6.3 and `onnx==1.20.0`, then run `python tools/export_worker.py` and repeat the comparison. The exporter writes only the four files in `prod/models/`. It uses the pinned Silero network and the repository's edge, pause and gap checkpoints for seed 1701.

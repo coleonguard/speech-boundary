@@ -5,7 +5,6 @@ Run from a checkout. The worker never imports this file, PyTorch or the lab.
 
 import io
 import sys
-from base64 import b64encode
 from importlib.metadata import distribution
 from pathlib import Path
 
@@ -24,8 +23,8 @@ import pauses
 import report
 
 SEED = 1701
-OUTPUT = ROOT / "prod"
-WORKER = OUTPUT / "speech_boundary.py"
+PROD = ROOT / "prod"
+MODELS = PROD / "models"
 
 
 def export_vad():
@@ -90,7 +89,7 @@ def export_vad():
         m,
         {
             "source": "Silero VAD 6.3, 16 kHz sequence model with batched convolutions",
-            "license": (OUTPUT / "SILERO_LICENSE.txt").read_text(),
+            "license": (PROD / "SILERO_LICENSE.txt").read_text(),
         },
     )
     onnx.checker.check_model(m)
@@ -302,19 +301,10 @@ def main():
         "gaps": export(Gaps(), gap_inputs, axes),
         "edges": export(Edges(), base, axes),
     }
-    # The worker is its own source. Regenerate only the four data lines at the end.
-    source = WORKER.read_text(encoding="utf-8")
-    header, marker, payload = source.partition("\n_VAD = _load(")
-    if not marker or "# Generated ONNX data" not in header or len(payload.splitlines()) != 4:
-        raise ValueError("Unexpected worker footer")
-    lines = [header + "\n"]
+    MODELS.mkdir(exist_ok=True)
     for name, graph in graphs.items():
-        blob = b64encode(graph.SerializeToString())
-        lines.append(f"_{name.upper()} = _load(b64decode({blob!r}))\n")
-    packed = "".join(lines)
-    compile(packed, str(WORKER), "exec")
-    WORKER.write_text(packed, encoding="utf-8")
-    print(f"Exported {len(graphs)} models to {WORKER.name}")
+        onnx.save_model(graph, MODELS / f"{name}.onnx")
+    print(f"Exported {len(graphs)} models to {MODELS}")
 
 
 if __name__ == "__main__":

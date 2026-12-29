@@ -3,6 +3,7 @@ lab/** -text
 *.gz binary
 *.png binary
 *.npz binary
+*.onnx binary
 *.ttf binary
 *.pdf binary
 *.mp4 binary
