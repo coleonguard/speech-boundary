@@ -5,3 +5,4 @@ lab/** -text
 *.npz binary
 *.ttf binary
 *.pdf binary
+*.mp4 binary

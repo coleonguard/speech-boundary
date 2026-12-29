@@ -1,0 +1,25 @@
+{
+  "sample_rate": 16000,
+  "method": "local",
+  "seed": 1701,
+  "segments": [
+    {
+      "start_sample": 0,
+      "stop_sample": 27485,
+      "start_time": 0.0,
+      "stop_time": 1.7178125
+    },
+    {
+      "start_sample": 31687,
+      "stop_sample": 119103,
+      "start_time": 1.9804375,
+      "stop_time": 7.4439375
+    },
+    {
+      "start_sample": 121238,
+      "stop_sample": 196252,
+      "start_time": 7.577375,
+      "stop_time": 12.26575
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+[
+  {
+    "name": "sample_audio.mp3",
+    "title": "Phrases with long pauses",
+    "first_sample": 28665,
+    "frames": 1510272
+  },
+  {
+    "name": "sample_audio2.mp3",
+    "title": "Speech over conversation",
+    "first_sample": 2151345,
+    "frames": 1181952
+  },
+  {
+    "name": "sample_audio3.mp3",
+    "title": "Counting over chatter",
+    "first_sample": 4478355,
+    "frames": 592128
+  }
+]

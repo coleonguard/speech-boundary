@@ -21,3 +21,6 @@ __pycache__/
 *.mov
 *.tar.gz
 *.zip
+
+# Only the documented demo belongs in the repository.
+!docs/examples/Speech_Boundary_Comparison.mp4

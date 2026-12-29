@@ -2,11 +2,51 @@
 
 Find where speech starts and stops in an audio track. This offline research detector returns sample indices and timestamps for a video editor to preview. It reads the first audio stream through FFmpeg and writes a JSON file. The original media stays untouched.
 
-[Run the detector](#run-the-detector) · [Compare methods](#benchmark) · [Inspect the data](#training-and-test-data) · [Read the four-page study](docs/Speech_Repair_Study.pdf)
+[See the edits](#see-the-edits) · [Make a video](#make-a-video) · [Run the detector](#run-the-detector) · [Compare methods](#benchmark) · [Inspect the data](#training-and-test-data) · [Read the four-page study](docs/Speech_Repair_Study.pdf)
 
 **Local repair** reduced mean absolute boundary error from **153.7 to 141.6 ms** on held-out audio. It corrected many false splits, but sometimes crossed a pause that should have stayed open. Treat its suggestions as reversible edits. The included research weights use noncommercial training data.
 
-![Real speech waveforms showing the reference and predicted boundary, plus accuracy at six timing tolerances](docs/images/Local_Repair_Timing.png)
+## See the edits
+
+[**Download the comparison video**](https://github.com/coleonguard/speech-boundary/raw/refs/heads/main/docs/examples/Speech_Boundary_Comparison.mp4) · 2 min 13 s · 1080p at 60 fps · 10 MB · [View the segment files](docs/examples/)
+
+[![The fourth green band connects a phrase from 8.719 to 10.442 seconds on the input waveform to the same phrase in the shorter output. Orange hatching marks removed audio.](docs/images/Speech_Boundary_Comparison.png)](https://github.com/coleonguard/speech-boundary/raw/refs/heads/main/docs/examples/Speech_Boundary_Comparison.mp4)
+
+Each original plays first, followed by its edit at the same speed. The upper waveform shows the input. Green bands link retained speech to the output below. During orange gaps, the lower clock pauses. On the second pass, the upper playhead jumps over those gaps. Each row has its own time scale.
+
+| Recording | Input chapter | Edit chapter | Segments | Original | Edited |
+|---|---:|---:|---:|---:|---:|
+| [Phrases with long pauses](docs/examples/sample_audio.json) | 0:00 | 0:35 | 12 | 34.25 s | 11.67 s |
+| [Speech over conversation](docs/examples/sample_audio2.json) | 0:48 | 1:16 | 7 | 26.80 s | 23.74 s |
+| [Counting over chatter](docs/examples/sample_audio3.json) | 1:41 | 1:55 | 3 | 13.43 s | 11.87 s |
+
+Local repair with seed 1701 kept **22 segments** and removed **27.20 seconds** in total. Listen to the overlapping voices in the last two examples. Any speaker can trigger detection. The recordings have no reference labels, so the duration changes measure how much audio was cut. See the [benchmark](#benchmark) for accuracy.
+
+## Make a video
+
+To try the [renderer](tools/visualize.py) without installing PyTorch, start in the repository root with Python 3.12 and FFmpeg with libx264 and AAC support. The demo reads the original playback sections of the included MP4 and the saved predictions. The source MP3s are unnecessary for this replay.
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r tools/requirements.txt
+python tools/visualize.py --example -o build/preview.png
+python tools/visualize.py --example -o build/comparison.mp4
+```
+
+To process your own media, complete the [detector setup](#run-the-detector) in the same environment. Supply one or more files in playback order. Use new output paths for each run.
+
+```sh
+python tools/visualize.py first.mp3 second.wav -o build/review.mp4 --edits-dir build/edits
+python tools/visualize.py first.mp3 --segments-dir build/edits -o build/first.png
+```
+
+- **MP4** includes every original recording, its edit, chapter markers and a duration summary. It defaults to 60 fps. Use `--fps 15` or `--fps 30` for faster rendering. Check the audio before sharing the video.
+- **PNG** selects a still inside the longest retained segment of the first recording with detected speech. If all recordings are silent, it shows the first input.
+- **`--edits-dir`** saves the detector JSON, edited stereo WAVs and a CSV mapping source intervals to output intervals. Boundaries round to the nearest 44.1 kHz sample. Short fades of up to 3 ms at cut edges reduce clicks without adding gaps or changing duration.
+- **`--segments-dir`** reads matching predictions such as `first.json` for `first.mp3` and skips inference. Pair each file with predictions from the same audio. For a fresh detection, use `--method` and `--seed` to override the defaults.
+
+Run `make test-visualize` with FFmpeg and ffprobe installed to check the timeline, edits and rendered files. The renderer uses the bundled [DM Sans](lab/fonts/OFL.txt), [DM Mono](tools/fonts/dm-mono/OFL.txt) and [Space Grotesk](tools/fonts/space-grotesk/OFL.txt) fonts.
 
 ## Run the detector
 
@@ -64,6 +104,8 @@ The study compared 174 settings over two validation rounds and three training se
 | Reopen long joins | 144.9 ms | **783.1 ms** | 1,761 | 399 | 77.9% | **43.2%** |
 
 **Timing and coverage answer different questions.** We matched segments one to one at an intersection over union of at least 0.50. Timing errors pool the absolute differences between matched starts and stops and their reference times. Unmatched references count as misses. At ±40 ms, local repair placed both ends in range for 46.3% of matched segments and 36.3% of all reference segments.
+
+![Real speech waveforms showing the reference and predicted boundary, plus accuracy at six timing tolerances](docs/images/Local_Repair_Timing.png)
 
 Local repair had 15.2% fewer splits and 13.2% more merges than the original. A split means one reference overlaps multiple predictions. A merge means one prediction overlaps multiple references. Counts include any positive overlap and are rounded per-run averages.
 

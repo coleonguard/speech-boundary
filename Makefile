@@ -26,3 +26,7 @@ score:
 
 figures:
 	$(PYTHON) docs/figures.py
+
+.PHONY: test-visualize
+test-visualize:
+	$(PYTHON) tools/test_visualize.py

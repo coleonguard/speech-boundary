@@ -1,0 +1,79 @@
+{
+  "sample_rate": 16000,
+  "method": "local",
+  "seed": 1701,
+  "segments": [
+    {
+      "start_sample": 31586,
+      "stop_sample": 37739,
+      "start_time": 1.974125,
+      "stop_time": 2.3586875
+    },
+    {
+      "start_sample": 57146,
+      "stop_sample": 69506,
+      "start_time": 3.571625,
+      "stop_time": 4.344125
+    },
+    {
+      "start_sample": 97110,
+      "stop_sample": 114007,
+      "start_time": 6.069375,
+      "stop_time": 7.1254375
+    },
+    {
+      "start_sample": 139505,
+      "stop_sample": 167067,
+      "start_time": 8.7190625,
+      "stop_time": 10.4416875
+    },
+    {
+      "start_sample": 177038,
+      "stop_sample": 188201,
+      "start_time": 11.064875,
+      "stop_time": 11.7625625
+    },
+    {
+      "start_sample": 196269,
+      "stop_sample": 215515,
+      "start_time": 12.2668125,
+      "stop_time": 13.4696875
+    },
+    {
+      "start_sample": 260326,
+      "stop_sample": 278949,
+      "start_time": 16.270375,
+      "stop_time": 17.4343125
+    },
+    {
+      "start_sample": 301547,
+      "stop_sample": 310950,
+      "start_time": 18.8466875,
+      "stop_time": 19.434375
+    },
+    {
+      "start_sample": 350954,
+      "stop_sample": 364783,
+      "start_time": 21.934625,
+      "stop_time": 22.7989375
+    },
+    {
+      "start_sample": 393862,
+      "stop_sample": 402782,
+      "start_time": 24.616375,
+      "stop_time": 25.173875
+    },
+    {
+      "start_sample": 429019,
+      "stop_sample": 446740,
+      "start_time": 26.8136875,
+      "stop_time": 27.92125
+    },
+    {
+      "start_sample": 494857,
+      "stop_sample": 519689,
+      "start_time": 30.9285625,
+      "stop_time": 32.4805625
+    }
+  ]
+}

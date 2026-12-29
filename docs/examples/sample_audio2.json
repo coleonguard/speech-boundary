@@ -1,0 +1,49 @@
+{
+  "sample_rate": 16000,
+  "method": "local",
+  "seed": 1701,
+  "segments": [
+    {
+      "start_sample": 1492,
+      "stop_sample": 79626,
+      "start_time": 0.09325,
+      "stop_time": 4.976625
+    },
+    {
+      "start_sample": 84444,
+      "stop_sample": 138001,
+      "start_time": 5.27775,
+      "stop_time": 8.6250625
+    },
+    {
+      "start_sample": 145434,
+      "stop_sample": 203004,
+      "start_time": 9.089625,
+      "stop_time": 12.68775
+    },
+    {
+      "start_sample": 215317,
+      "stop_sample": 232866,
+      "start_time": 13.4573125,
+      "stop_time": 14.554125
+    },
+    {
+      "start_sample": 242271,
+      "stop_sample": 249374,
+      "start_time": 15.1419375,
+      "stop_time": 15.585875
+    },
+    {
+      "start_sample": 252727,
+      "stop_sample": 372458,
+      "start_time": 15.7954375,
+      "stop_time": 23.278625
+    },
+    {
+      "start_sample": 379251,
+      "stop_sample": 425397,
+      "start_time": 23.7031875,
+      "stop_time": 26.5873125
+    }
+  ]
+}
