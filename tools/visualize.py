@@ -76,6 +76,8 @@ def inputs(args):
                 "--seed",
                 str(args.seed or 1701),
             ]
+            if args.reduce_rumble:
+                cmd.append("--reduce-rumble")
             prediction = json.loads(sp.check_output(cmd))
         yield path.name, path.stem.replace("_", " "), decode(path), prediction
 
@@ -346,6 +348,11 @@ def main():
         type=Path,
         help="write WAV edits, JSON and a sample map to a new directory",
     )
+    p.add_argument(
+        "--reduce-rumble",
+        action="store_true",
+        help="filter low rumble for detection only, preserving playback audio",
+    )
     p.add_argument("--method", help="detector method (default local)")
     p.add_argument(
         "--seed",
@@ -359,6 +366,8 @@ def main():
         p.error("Pass one or more media files or use --example")
     if args.example and args.segments_dir:
         p.error("--example already has predictions")
+    if args.reduce_rumble and (args.example or args.segments_dir):
+        p.error("--reduce-rumble only applies to new detections")
     if (args.example or args.segments_dir) and (args.method or args.seed):
         p.error("--method and --seed only apply to new detections")
     if (args.segments_dir or args.edits_dir) and len(

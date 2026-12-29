@@ -4,6 +4,20 @@ import numpy as np
 
 
 def check():
+    from detect_pause import reduce_rumble
+
+    for n in (0, 9, 10):
+        assert len(reduce_rumble(np.zeros(n, dtype=np.int16))) == n
+    impulse = np.zeros(16000, dtype=np.int16)
+    impulse[8000] = 10000
+    filtered = reduce_rumble(impulse)
+    assert filtered.dtype == impulse.dtype and filtered.shape == impulse.shape
+    assert np.argmax(filtered) == 8000 and impulse[8000] == 10000
+    for hz, keep in [(40, False), (500, True)]:
+        tone = (10000 * np.sin(2 * np.pi * hz * np.arange(16000) / 16000)).astype("i2")
+        ratio = reduce_rumble(tone)[1000:-1000].std() / tone[1000:-1000].std()
+        assert (ratio > 0.98) if keep else (ratio < 0.05)
+
     rng = np.random.default_rng(101)
     for n in range(1, 11):
         allpaths = np.array(list(product([0, 1], repeat=n)))

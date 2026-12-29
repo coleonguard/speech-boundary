@@ -44,6 +44,7 @@ python tools/visualize.py first.mp3 --segments-dir build/edits -o build/first.pn
 - **MP4** includes every original recording, its edit, chapter markers and a duration summary. It defaults to 60 fps. Use `--fps 15` or `--fps 30` for faster rendering. Check the audio before sharing the video.
 - **PNG** selects a still inside the longest retained segment of the first recording with detected speech. If all recordings are silent, it shows the first input.
 - **`--edits-dir`** saves the detector JSON, edited stereo WAVs and a CSV mapping source intervals to output intervals. Boundaries round to the nearest 44.1 kHz sample. Short fades of up to 3 ms at cut edges reduce clicks without adding gaps or changing duration.
+- **`--reduce-rumble`** is optional for new detections in both the video renderer and the detector CLI. It applies a 100 Hz high-pass filter forward and backward on the analysis copy. Try it for low traffic or HVAC rumble. The original audio supplies playback and exports. Other voices can still trigger speech detection.
 - **`--segments-dir`** reads matching predictions such as `first.json` for `first.mp3` and skips inference. Pair each file with predictions from the same audio. For a fresh detection, use `--method` and `--seed` to override the defaults.
 
 Run `make test-visualize` with FFmpeg and ffprobe installed to check the timeline, edits and rendered files. The renderer uses the bundled [DM Sans](lab/fonts/OFL.txt), [DM Mono](tools/fonts/dm-mono/OFL.txt) and [Space Grotesk](tools/fonts/space-grotesk/OFL.txt) fonts.
