@@ -1,0 +1,7 @@
+# Checkpoint locks also cover the original CSV and script bytes.
+lab/** -text
+*.gz binary
+*.png binary
+*.npz binary
+*.ttf binary
+*.pdf binary

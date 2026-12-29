@@ -1,0 +1,21 @@
+{
+  "choice": "local",
+  "hashes": {
+    "addendum.py": "03f0a8fba408fee4896e4efe97cbf34c8bcd5eef45e175cc9de1feaa5f65cb18",
+    "guard.py": "24d5dc2d1fbd5e0dac7bb9dc88bb835c791dc346d01849f2951b507c47186bf4",
+    "results/selection.json": "153b7dc0e93dacc3d028bea76f983d3f2c65a82061e43daa3af5efa786e5c8d4",
+    "supplement.md": "313980e1ad584455c0a95ebdd4ccf6eb5abb25e8b791e6a19ff52eef60161ce1"
+  },
+  "parameters": {
+    "guard": [
+      2500,
+      180
+    ],
+    "local": [
+      5500,
+      190,
+      0
+    ]
+  },
+  "validation": "d617c133e8946fce69deb90b3735dda82dfdd9e1f36c619d88f7998ca13f37ed"
+}

@@ -1,0 +1,42 @@
+{
+  "ES2012a": {
+    "path": "amicorpus/ES2012a/audio/ES2012a.Mix-Headset.wav",
+    "sha": "73c9779d2d78c9cea65e8f3b4eca8ab523a97ba2e5392e002828b520cd875e88",
+    "size": 35345112
+  },
+  "ES2013a": {
+    "path": "amicorpus/ES2013a/audio/ES2013a.Mix-Headset.wav",
+    "sha": "96fd96fce2c735b75e370f626c06ea149d2a57b249528e1c6cfda17d32d0c0ff",
+    "size": 26405592
+  },
+  "ES2014a": {
+    "path": "amicorpus/ES2014a/audio/ES2014a.Mix-Headset.wav",
+    "sha": "9d29e308566b8c7be4c328f4a2998e371e5f506384f111042ec91b465f7f792c",
+    "size": 36768472
+  },
+  "ES2015a": {
+    "path": "amicorpus/ES2015a/audio/ES2015a.Mix-Headset.wav",
+    "sha": "918aeaf28fe9025378f33e089f44f29906842c0b247b1b775e709673801212dd",
+    "size": 36689964
+  },
+  "ES2016a": {
+    "path": "amicorpus/ES2016a/audio/ES2016a.Mix-Headset.wav",
+    "sha": "152c6970818df773e0c44de1da077288f0d966f9a22530819ed1b4400353d128",
+    "size": 44294104
+  },
+  "EN2004a": {
+    "path": "amicorpus/EN2004a/audio/EN2004a.Mix-Headset.wav",
+    "sha": "d188219aff66264adc8d6a8192f272ca4155b483cf7eaa9498a8f0f6ac0ed9dc",
+    "size": 110261634
+  },
+  "EN2005a": {
+    "path": "amicorpus/EN2005a/audio/EN2005a.Mix-Headset.wav",
+    "sha": "de22e698d8590d2370fde94ceb708c7e53f980036a34a62b465fcad1b0a2053b",
+    "size": 173287554
+  },
+  "EN2006a": {
+    "path": "amicorpus/EN2006a/audio/EN2006a.Mix-Headset.wav",
+    "sha": "4e10dd0209c661af4769e2fa9c34a3b4804c852e8ba098d9dc9026127261e211",
+    "size": 112815832
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "ami.zip": {
+    "bytes": 22887865,
+    "group": "ami",
+    "path": "ami.zip",
+    "sha256": "b56e5babb2496b8795deeeda7e71178d7fbc9963f94276cf2a3f4b56ebbc9f9d",
+    "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusAnnotations/ami_public_manual_1.6.2.zip"
+  },
+  "butref.zip": {
+    "bytes": 3278147,
+    "group": "ami",
+    "path": "butref.zip",
+    "sha256": "c8e96b5e3d907a173d82582ef6855865936623a57d1b9cc5d91b7fd4c590cf39",
+    "url": "https://codeload.github.com/BUTSpeechFIT/AMI-diarization-setup/zip/2509d8933721023fab4def2618aabd5c28eb82e9"
+  },
+  "librispeech_alignments.zip": {
+    "bytes": 623023332,
+    "group": "libri",
+    "path": "librispeech_alignments.zip",
+    "sha256": "6ac1d003cf54dbf7968adc8f3a0ce59e0345d8458847477bb70d57f49c577b16",
+    "url": "https://zenodo.org/records/2619474/files/librispeech_alignments.zip?download=1"
+  },
+  "test-clean.tar.gz": {
+    "bytes": 346663984,
+    "group": "libri",
+    "path": "test-clean.tar.gz",
+    "sha256": "39fde525e59672dc6d1551919b1478f724438a95aa55f874b576be21967e6c23",
+    "url": "https://www.openslr.org/resources/12/test-clean.tar.gz"
+  },
+  "timit.zip": {
+    "bytes": 22251869,
+    "group": "timit",
+    "path": "timit.zip",
+    "sha256": "666c6650fb054001e2e1d9aa9b1889fc46629a0081ced7049686c2a598326668",
+    "url": "https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/corpora/timit.zip"
+  }
+}

@@ -1,1 +1,111 @@
-# speech-boundary
+# Speech Boundary
+
+Find where speech starts and stops in an audio track. This offline research detector returns sample indices and timestamps for a video editor to preview. It reads the first audio stream through FFmpeg and writes a JSON file. The original media stays untouched.
+
+[Run the detector](#run-the-detector) · [Compare methods](#benchmark) · [Inspect the data](#training-and-test-data) · [Read the four-page study](docs/Speech_Repair_Study.pdf)
+
+**Local repair** reduced mean absolute boundary error from **153.7 to 141.6 ms** on held-out audio. It corrected many false splits, but sometimes crossed a pause that should have stayed open. Treat its suggestions as reversible edits. The included research weights use noncommercial training data.
+
+![Real speech waveforms showing the reference and predicted boundary, plus accuracy at six timing tolerances](docs/images/Local_Repair_Timing.png)
+
+## Run the detector
+
+The tested setup uses Linux, Python 3.12, FFmpeg with MP3 support, a C compiler, Make and libseccomp. Run these commands from the repository root. Dependency installation requires internet access. Inference runs locally on CPU.
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install torch==2.9.1 --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -r lab/requirements.txt
+make build
+python lab/offline.py lab/detect_pause.py input.mp3 -o speech.json
+```
+
+Use a new output path for each run. The result below shows the first segment of a recorded test run.
+
+```json
+{
+  "sample_rate": 16000,
+  "method": "local",
+  "seed": 1701,
+  "segments": [
+    {
+      "start_sample": 3908,
+      "stop_sample": 41769,
+      "start_time": 0.24425,
+      "stop_time": 2.6105625
+    }
+  ]
+}
+```
+
+Times are in seconds from decoded sample zero. Each interval includes its start and excludes its stop. Use the integer sample indices for editing and apply the original stream's presentation offset when mapping back to a video timeline. The full track is decoded into memory, and the detector uses future as well as past audio. It does not transcribe speech.
+
+## How local repair works
+
+A single pause threshold can give opposite results in nearly identical situations. In the first clip below, joining across a 190 ms gap fixes a false split. In the second clip, joining across a 200 ms reference pause loses an entire segment.
+
+![Two waveform examples comparing the reference labels, original detector and local repair](docs/images/Pause_Examples.png)
+
+1. **Propose segments.** Run Silero VAD forward and backward. EdgeNet adjusts each boundary using nearby audio. A second pass looks for internal pauses of at least 190 ms.
+2. **Score the pauses.** A temporal convolutional network predicts speech, starts and stops. A boosted tree estimates whether each candidate gap separates speech. A Viterbi decoder combines that evidence, then EdgeNet refines the result.
+3. **Resolve disagreements.** Group overlapping predictions. Where both passes make proposals, use the learned result for groups up to 5.5 seconds and the finer split for longer groups. Keep isolated proposals.
+
+Use `--method control` to reproduce the original detector or `--method guard` to reopen long joins. The latter restores original pauses of at least 180 ms inside learned segments longer than 2.5 seconds, leaving at least 80 ms of speech on each side. The [method table](lab/README.md#methods-and-research) lists all ten options.
+
+## Benchmark
+
+The study compared 174 settings over two validation rounds and three training seeds. We froze both choices before scoring fresh test audio. The figures average per-run results across the same three seeds. The CLI defaults to a single run, seed 1701.
+
+| Method | Mean error | P95 error | Splits | Merges | Segment recall | Segment precision |
+|---|---:|---:|---:|---:|---:|---:|
+| Original detector | 153.7 ms | 907.5 ms | 2,042 | 396 | 77.0% | 39.3% |
+| Local repair | **141.6 ms** | 835.1 ms | **1,732** | 448 | **78.5%** | 40.2% |
+| Reopen long joins | 144.9 ms | **783.1 ms** | 1,761 | 399 | 77.9% | **43.2%** |
+
+**Timing and coverage answer different questions.** We matched segments one to one at an intersection over union of at least 0.50. Timing errors pool the absolute differences between matched starts and stops and their reference times. Unmatched references count as misses. At ±40 ms, local repair placed both ends in range for 46.3% of matched segments and 36.3% of all reference segments.
+
+Local repair had 15.2% fewer splits and 13.2% more merges than the original. A split means one reference overlaps multiple predictions. A merge means one prediction overlaps multiple references. Counts include any positive overlap and are rounded per-run averages.
+
+![All ten methods on the pooled holdout, with mean error, P95, splits and merges](docs/images/Speech_Pause_Repair.png)
+
+The paired 95% interval for the change in mean error was −23.95 to −1.86 ms. For P95 it was −279.70 to +22.75 ms, so the P95 improvement is uncertain. Reopening long joins had the lowest observed P95. That finding emerged after scoring and needs a new holdout before it can guide model selection.
+
+## Training and test data
+
+![Audio hours, file counts, segment counts and duration distributions across training, validation and test](docs/images/Speech_Dataset.png)
+
+The held-out test covered **4,813 underlying speech segments** from 25 audiobook readers and eight meetings with 32 participants. Each track was encoded at 24 kbps with and without added noise, producing 9,626 trials. Both versions stayed in the same split. The original study's test clips appear only in the separate historical replay.
+
+The reference times come from forced alignment, so they can differ from where a human editor would cut. The [split checks](lab/results/overlap.csv) cover known identities, recordings, books, projects and prompts. The [waveform checks](lab/results/pcm_check.json) cover exact audio duplicates. The upstream Silero training inventory is unknown.
+
+## Reproduce the results
+
+The saved predictions allow independent rescoring without the original recordings. From a fresh checkout, the first two commands below require only Python 3.12, NumPy, Make and the system checksum utility.
+
+```sh
+python3 -m pip install numpy==2.3.5
+make check
+make score
+```
+
+- `make check` verifies the research archive, matching tests, bootstrap implementation and validation choices.
+- `make score` rescores the fresh holdout and the historical replay and compares both regenerated CSVs to the originals.
+- `make test` also builds and checks the native decoder. Install the detector dependencies first.
+- `python3 -m pip install -r docs/requirements.txt` followed by `make figures` rebuilds the four PNGs and PDF under `build/figures/`.
+
+| Resource | Contents |
+|---|---|
+| [Research notes](lab/README.md) and [run guide](lab/RUN.md) | Methods, full training procedure, resampling and limitations |
+| [First protocol](lab/plan.md) and [follow-up](lab/supplement.md) | Selection criteria and the two validation rounds |
+| [Detector](lab/detect_pause.py), [decoders](lab/repair.py) and [repair rules](lab/guard.py) | Inference and boundary decisions |
+| [Averages](lab/results/averages.csv), [per-run results](lab/results/runs.csv) and [intervals](lab/results/paired.csv) | Pooled timing, coverage, fixed-match checks and uncertainty |
+| [Timing ranges](docs/data/tolerance.csv) and [dataset totals](docs/data/roles.csv) | Values behind the illustrations |
+
+The next experiment should test whether a second pause check can prevent false merges without giving back the reduction in split errors. Reserve new speakers and manually mark the boundaries before comparing methods.
+
+## Sources and use
+
+The lab includes research checkpoints, predictions and derived measurements. Raw recordings and full transcripts are excluded. The waveform figures use binned amplitude envelopes from [LibriSpeech](https://www.openslr.org/12/) by Panayotov et al. and [AMI](https://groups.inf.ed.ac.uk/ami/) by Carletta et al., under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The plots show normalized excerpts from the MP3 condition.
+
+[L2-ARCTIC](https://psi.engr.tamu.edu/l2-arctic-corpus/) is distributed under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Treat the bundled weights as noncommercial research material. Obtain appropriate rights or retrain on cleared audio before commercial use. See [source credits](lab/prior/SOURCES.md) and the [DM Sans license](lab/fonts/OFL.txt).
