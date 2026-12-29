@@ -2,7 +2,7 @@
 
 Find where speech starts and stops in an audio track. This offline research detector returns sample indices and timestamps for a video editor to preview. It reads the first audio stream through FFmpeg and writes a JSON file. The original media stays untouched.
 
-[See the edits](#see-the-edits) · [Make a video](#make-a-video) · [Run the detector](#run-the-detector) · [Compare methods](#benchmark) · [Inspect the data](#training-and-test-data) · [Read the four-page study](docs/Speech_Repair_Study.pdf)
+[Single-file worker](prod/) · [See the edits](#see-the-edits) · [Make a video](#make-a-video) · [Run the detector](#run-the-detector) · [Compare methods](#benchmark) · [Inspect the data](#training-and-test-data) · [Read the four-page study](docs/Speech_Repair_Study.pdf)
 
 **Local repair** reduced mean absolute boundary error from **153.7 to 141.6 ms** on held-out audio. It corrected many false splits, but sometimes crossed a pause that should have stayed open. Treat its suggestions as reversible edits. The included research weights use noncommercial training data.
 
