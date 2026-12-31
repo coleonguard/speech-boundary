@@ -1,0 +1,16 @@
+{
+  "profile": "commercial",
+  "id": "local-libri-ami-v1",
+  "seed": 1701,
+  "sha256": {
+    "pause.onnx": "cedd5998268577f1f488a12ce501ef6ae6b44281577aa72a76f71e5a48820da1",
+    "gaps.onnx": "1a688d6eba546d025a951068892702f914c6641570cc56269e2ab18928ccda40",
+    "edges.onnx": "6e52e38214b3577098ab1106ad73288de2d4e336abada77b884da0b259a7faf9"
+  },
+  "decoder": {
+    "cost": 10,
+    "bias": 0.08,
+    "gap_ms": 160,
+    "limit_ms": 9000
+  }
+}

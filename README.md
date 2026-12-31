@@ -1,10 +1,49 @@
 # Speech Boundary
 
-Find where speech starts and stops in an audio track. This offline research detector returns sample indices and timestamps for a video editor to preview. It reads the first audio stream through FFmpeg and writes a JSON file. The original media stays untouched.
+Find where speech starts and stops in a recording. The offline Python worker returns sample indices and seconds for an editor to preview. It accepts local files through FFmpeg or decoded PCM and leaves the original media untouched.
 
-[Python worker and ONNX models](prod/) · [See the edits](#see-the-edits) · [Make a video](#make-a-video) · [Run the detector](#run-the-detector) · [Compare methods](#benchmark) · [Inspect the data](#training-and-test-data) · [Read the four-page study](docs/Speech_Repair_Study.pdf)
+[Choose a model](#choose-a-model) · [Python worker](prod/) · [Compare profiles](#compare-profiles) · [See the edits](#see-the-edits) · [Make a video](#make-a-video) · [Research benchmark](#benchmark) · [Training data](#training-and-test-data) · [Study PDF](docs/Speech_Repair_Study.pdf)
 
-**Local repair** reduced mean absolute boundary error from **153.7 to 141.6 ms** on held-out audio. It corrected many false splits, but sometimes crossed a pause that should have stayed open. Treat its suggestions as reversible edits. The included research weights use noncommercial training data.
+## Choose a model
+
+**For a commercial worker, set `--profile commercial` or `profile="commercial"` on each call.** The profiles have separate boundary, pause and gap models and separate decoder settings.
+
+| Option | Python | Model and training data | Use |
+|---|---|---|---|
+| [Commercial](prod/models/commercial/) | `profile="commercial"` | [`local-libri-ami-v1`](prod/models/commercial/profile.json) · LibriSpeech recordings, LibriSpeech Alignments and AMI recordings and word timestamps | All three sources are [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Keep the [credits and changes](prod/models/commercial/README.md). |
+| [Research](prod/models/research/) | `profile="research"` | [`local-libri-arctic-ami-v1`](prod/models/research/profile.json) · original weights including L2-ARCTIC | Noncommercial research and evaluation. Existing Python calls without a profile keep this behavior. |
+
+Both profiles share the frozen [Silero VAD](prod/models/shared/) with its [MIT notice](prod/SILERO_LICENSE.txt). We retrained all three local models from scratch and selected the commercial decoder on separate validation recordings. The training-data review covers those local models. Silero supplies its own pretrained detector.
+
+From the repository root, run the following with Python 3.12 and FFmpeg.
+
+```sh
+python -m pip install -r prod/requirements.txt
+python prod/speech_boundary.py input.mp3 --profile commercial > speech.json
+python tools/package_worker.py --profile commercial
+```
+
+The last command creates `build/speech-boundary-commercial.zip` with only the chosen model family, shared VAD, source, requirements and notices. See the [deployment instructions](prod/README.md). If a model file is missing or fails verification, the worker raises an error.
+
+```python
+from prod.speech_boundary import detect
+
+result = detect("input.mp3", profile="commercial")
+print(result["model_id"], result["segments"])
+```
+
+## Compare profiles
+
+Both workers ran at seed 1701 on the same 66 tracks, covering **4,813 underlying segments** from 25 audiobook readers and eight meetings. Each recording had two 24 kbps MP3 versions, one with added noise. The test panel was held out from fitting and selection and reuses recordings from the research study.
+
+| Worker | Mean boundary error | P95 boundary error | Segment F1 | Duration F1 | Splits | Merges |
+|---|---:|---:|---:|---:|---:|---:|
+| Commercial | 150.2 ms | 865.2 ms | 50.93% | 91.22% | 1,458 | 654 |
+| Research | 142.1 ms | 826.7 ms | 54.16% | 91.44% | 1,721 | 436 |
+
+Timing is measured on matched speech segments. On the **7,101 segment trials both workers matched**, the commercial model averaged 126.5 ms versus 128.9 ms for research. The commercial worker found 175 fewer matches overall. It split fewer phrases and merged more neighboring phrases. Review proposed cuts before applying them, especially in meetings where both models had low segment precision.
+
+The demo, figures and original three-seed benchmark below document the **research** profile. The [commercial training procedure](lab/commercial/) and [same-recording comparison](lab/commercial/results/heldout.csv) are separate.
 
 ## See the edits
 
@@ -51,6 +90,8 @@ Run `make test-visualize` with FFmpeg and ffprobe installed to check the timelin
 
 ## Run the detector
 
+This section reproduces the original research CLI. For the standalone ONNX worker and commercial models, use [Choose a model](#choose-a-model).
+
 The tested setup uses Linux, Python 3.12, FFmpeg with MP3 support, a C compiler, Make and libseccomp. Run these commands from the repository root. Dependency installation requires internet access. Inference runs locally on CPU.
 
 ```sh
@@ -84,6 +125,8 @@ Times are in seconds from decoded sample zero. Each interval includes its start 
 
 ## How local repair works
 
+The settings in this example are the original [research defaults](prod/models/research/profile.json). The [commercial decoder](prod/models/commercial/profile.json) uses its own validation result.
+
 A single pause threshold can give opposite results in nearly identical situations. In the first clip below, joining across a 190 ms gap fixes a false split. In the second clip, joining across a 200 ms reference pause loses an entire segment.
 
 ![Two waveform examples comparing the reference labels, original detector and local repair](docs/images/Pause_Examples.png)
@@ -96,7 +139,7 @@ Use `--method control` to reproduce the original detector or `--method guard` to
 
 ## Benchmark
 
-The study compared 174 settings over two validation rounds and three training seeds. We froze both choices before scoring fresh test audio. The figures average per-run results across the same three seeds. The CLI defaults to a single run, seed 1701.
+The original research study compared 174 settings over two validation rounds and three training seeds. We froze both choices before scoring fresh test audio. The figures average per-run results across the same three seeds. The CLI defaults to a single run, seed 1701.
 
 | Method | Mean error | P95 error | Splits | Merges | Segment recall | Segment precision |
 |---|---:|---:|---:|---:|---:|---:|
@@ -139,6 +182,7 @@ make score
 
 | Resource | Contents |
 |---|---|
+| [Commercial profile](lab/commercial/) and [training sources](prod/models/commercial/README.md) | Licensed inputs, split checks, calibration, exported models and paired results |
 | [Research notes](lab/README.md) and [run guide](lab/RUN.md) | Methods, full training procedure, resampling and limitations |
 | [First protocol](lab/plan.md) and [follow-up](lab/supplement.md) | Selection criteria and the two validation rounds |
 | [Detector](lab/detect_pause.py), [decoders](lab/repair.py) and [repair rules](lab/guard.py) | Inference and boundary decisions |
@@ -151,4 +195,4 @@ The next experiment should test whether a second pause check can prevent false m
 
 The lab includes research checkpoints, predictions and derived measurements. Raw recordings and full transcripts are excluded. The waveform figures use binned amplitude envelopes from [LibriSpeech](https://www.openslr.org/12/) by Panayotov et al. and [AMI](https://groups.inf.ed.ac.uk/ami/) by Carletta et al., under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The plots show normalized excerpts from the MP3 condition.
 
-[L2-ARCTIC](https://psi.engr.tamu.edu/l2-arctic-corpus/) is distributed under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Treat the bundled weights as noncommercial research material. Obtain appropriate rights or retrain on cleared audio before commercial use. See [source credits](lab/prior/SOURCES.md) and the [DM Sans license](lab/fonts/OFL.txt).
+[L2-ARCTIC](https://psi.engr.tamu.edu/l2-arctic-corpus/) is distributed under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). The original research checkpoints and lab results retain their research-only scope. For commercial integration, package only the [commercial profile](prod/models/commercial/) and [shared detector](prod/models/shared/) with their notices. See [source credits](lab/prior/SOURCES.md) and the [DM Sans license](lab/fonts/OFL.txt).

@@ -1,0 +1,34 @@
+{
+  "id": "local-libri-ami-v1",
+  "profile": "commercial",
+  "seed": 1701,
+  "sources": "45d2533e138e1cef6c282630cd5351b26a9490c4b12385ab595c3bc300488b27",
+  "cohort": "ec5a886c8df6bbb77315e27a56ec912002a7b33afca8ff5008d5d39e1252bd14",
+  "audit": "3405d45adaf113f20386d810f55181ead062b0c301a10444158f6db415cd6ea1",
+  "shared_vad": "3b976c352c74cfc7bcf1755cddd3c69a0dc0604f215d9efcca7f4aec82c86b3e",
+  "features": {
+    "libri": "a0aecee00400e48b6674e70528c8d1391273c08215c712a7ca833019d5a09081",
+    "ami": "0e5d2fc178c4585ed7a8cbc0f24c8e447eef7bef59f5727a662e94d5f6db6f4e"
+  },
+  "training_tracks": 462,
+  "matched_endpoints": 19517,
+  "frames_10ms": 6254946,
+  "gap_examples": 25832,
+  "edge_steps": 300,
+  "pause_steps": 650,
+  "python": "3.12.16",
+  "packages": {
+    "numpy": "2.3.5",
+    "scipy": "1.17.0",
+    "scikit-learn": "1.8.0",
+    "torch": "2.9.1+cpu",
+    "onnx": "1.20.0",
+    "onnxruntime": "1.23.2",
+    "soundfile": "0.14.0"
+  },
+  "sha256": {
+    "pause.onnx": "cedd5998268577f1f488a12ce501ef6ae6b44281577aa72a76f71e5a48820da1",
+    "gaps.onnx": "1a688d6eba546d025a951068892702f914c6641570cc56269e2ab18928ccda40",
+    "edges.onnx": "6e52e38214b3577098ab1106ad73288de2d4e336abada77b884da0b259a7faf9"
+  }
+}

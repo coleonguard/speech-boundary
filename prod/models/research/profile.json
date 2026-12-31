@@ -1,0 +1,16 @@
+{
+  "profile": "research",
+  "id": "local-libri-arctic-ami-v1",
+  "seed": 1701,
+  "decoder": {
+    "cost": 20,
+    "bias": -0.08,
+    "gap_ms": 190,
+    "limit_ms": 5500
+  },
+  "sha256": {
+    "edges.onnx": "20c9fd8f775d2de426b5f1ed7d8db9842137cd01bb387609fdd56a443db14d26",
+    "gaps.onnx": "781d19ff29901e744881dc1e349f53a6b6cc14c313899daad9c38022728adb57",
+    "pause.onnx": "97586e14ae4877310363e08ebeac33113179723de59446a4a60c6e1dfeba3f42"
+  }
+}

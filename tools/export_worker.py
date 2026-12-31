@@ -1,4 +1,4 @@
-"""Offline conversion of the default local-repair checkpoints to portable CPU graphs.
+"""Shared ONNX conversion. Direct execution rebuilds only the research and shared graphs.
 
 Run from a checkout. The worker never imports this file, PyTorch or the lab.
 """
@@ -116,9 +116,9 @@ def features(spec, vad, length, t):
 class Edges(nn.Module):
     """Both directions of EdgeNet, including its inward-facing feature windows."""
 
-    def __init__(self):
+    def __init__(self, weights):
         super().__init__()
-        self.net = model.load(ROOT / "lab/weights" / f"LR-{SEED}.npz")
+        self.net = weights
         self.register_buffer("offsets", torch.arange(-350, 351, 5))
         self.register_buffer("sign", torch.tensor([1, -1])[:, None])
 
@@ -160,9 +160,9 @@ class Edges(nn.Module):
 class Pause(nn.Module):
     """Temporal classifier and the inputs from dense.acoustics on the 10 ms grid."""
 
-    def __init__(self):
+    def __init__(self, weights):
         super().__init__()
-        self.net = dense.network(SEED)
+        self.net = weights
 
     def forward(self, spec, tracks, levels):
         bins = spec[:, :9]
@@ -197,9 +197,9 @@ def std(x):
 class Gaps(nn.Module):
     """The 57 window features and all 105 fixed-depth trees in one batch."""
 
-    def __init__(self):
+    def __init__(self, weights):
         super().__init__()
-        bias, nodes = pauses.forest(SEED)
+        bias, nodes = weights
         self.register_buffer("bias", torch.tensor(bias))
         self.register_buffer("nodes", torch.from_numpy(nodes))
         self.register_buffer("fraction", torch.from_numpy(np.linspace(0.03, 0.97, 21)))
@@ -213,8 +213,7 @@ class Gaps(nn.Module):
         duration = right - left
         mid = (left + right) // 2
         fields = [
-            torch.log(1 + d.double() / 16)
-            for d in (duration, left - spans[:-1, 0], spans[1:, 1] - right)
+            torch.log(1 + d.double() / 16) for d in (duration, left - spans[:-1, 0], spans[1:, 1] - right)
         ]
         t = (left[:, None] + duration[:, None] * self.fraction).round().long()
         f, r, s = features(spec, vad, length, t)
@@ -255,7 +254,7 @@ class Gaps(nn.Module):
         return torch.sigmoid(score.float())
 
 
-def export(net, inputs, axes):
+def export(net, inputs, axes, usage):
     buf = io.BytesIO()
     torch.onnx.export(
         net.eval(),
@@ -273,19 +272,15 @@ def export(net, inputs, axes):
         {
             "seed": str(SEED),
             "model": type(net).__name__,
-            "usage": "Noncommercial research weights. See the speech-boundary repository for data credits.",
+            "usage": usage,
         },
     )
     onnx.checker.check_model(graph)
     return graph
 
 
-def main():
-    torch.set_num_threads(1)
-    if distribution("silero-vad").version != "6.3":
-        raise RuntimeError("Use silero-vad 6.3 for this export")
-    if report.verify() != "local":
-        raise RuntimeError("Unexpected default detector")
+def trained_graphs(edge_net, pause_net, forest, usage):
+    """Export exactly the three supplied models. No implicit checkpoint loading."""
     base = {
         "spec": torch.zeros(123, 10),
         "vad": torch.zeros(2, 20),
@@ -295,16 +290,31 @@ def main():
     axes = {"spec": {0: "steps"}, "vad": {1: "frames"}, "spans": {0: "intervals"}}
     gap_inputs = dict(**base, levels=torch.zeros(3, 9, dtype=torch.float64))
     pause = {"spec": torch.zeros(64, 10), "tracks": torch.zeros(2, 64), "levels": torch.zeros(2, 9)}
-    graphs = {
-        "vad": export_vad(),
-        "pause": export(Pause(), pause, {"spec": {0: "steps"}, "tracks": {1: "steps"}}),
-        "gaps": export(Gaps(), gap_inputs, axes),
-        "edges": export(Edges(), base, axes),
+    return {
+        "pause": export(Pause(pause_net), pause, {"spec": {0: "steps"}, "tracks": {1: "steps"}}, usage),
+        "gaps": export(Gaps(forest), gap_inputs, axes, usage),
+        "edges": export(Edges(edge_net), base, axes, usage),
     }
-    MODELS.mkdir(exist_ok=True)
+
+
+def main():
+    torch.set_num_threads(1)
+    if distribution("silero-vad").version != "6.3":
+        raise RuntimeError("Use silero-vad 6.3 for this export")
+    if report.verify() != "local":
+        raise RuntimeError("Unexpected default detector")
+    graphs = trained_graphs(
+        model.load(ROOT / "lab/weights" / f"LR-{SEED}.npz"),
+        dense.network(SEED),
+        pauses.forest(SEED),
+        "Noncommercial research weights. See the speech-boundary repository for data credits.",
+    )
+    (MODELS / "shared").mkdir(exist_ok=True, parents=True)
+    (MODELS / "research").mkdir(exist_ok=True, parents=True)
+    onnx.save_model(export_vad(), MODELS / "shared/vad.onnx")
     for name, graph in graphs.items():
-        onnx.save_model(graph, MODELS / f"{name}.onnx")
-    print(f"Exported {len(graphs)} models to {MODELS}")
+        onnx.save_model(graph, MODELS / "research" / f"{name}.onnx")
+    print(f"Exported shared VAD and {len(graphs)} research models to {MODELS}")
 
 
 if __name__ == "__main__":

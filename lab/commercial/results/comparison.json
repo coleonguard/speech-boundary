@@ -1,0 +1,42 @@
+{
+  "profiles": {
+    "research": "8faddd2bf95525c463ee2c264d2dddbb91727c95883f650090bc50a209f798c3",
+    "commercial": "d4cce0a0e401627551429db0c64df52347f03d0c117447f8e3a20ce9df8625c3"
+  },
+  "shared_vad": "3b976c352c74cfc7bcf1755cddd3c69a0dc0604f215d9efcca7f4aec82c86b3e",
+  "cohort": "ec5a886c8df6bbb77315e27a56ec912002a7b33afca8ff5008d5d39e1252bd14",
+  "heldout": "37c40803ce22f337edf240cbdca65f9a01837d41b54ee650f722de1bfc67ee6c",
+  "tracks": "43bf6189534e4284952e9086d2005a6b65e8c526ac55a8f7ccb2321eb542fd7a",
+  "paired_bootstrap": {
+    "draws": 2000,
+    "seed": 1701,
+    "direction": "commercial minus research",
+    "unit": "reader or meeting, resampled within corpus with both encodes together",
+    "percentile_95": {
+      "mae_ms": [
+        -7.08868,
+        24.51934
+      ],
+      "p95_ms": [
+        -97.56469,
+        298.25586
+      ],
+      "segment_f1_pp": [
+        -4.86219,
+        -0.27322
+      ],
+      "duration_f1_pp": [
+        -0.74007,
+        0.46948
+      ],
+      "splits": [
+        -441.0,
+        -134.975
+      ],
+      "merges": [
+        110.0,
+        339.025
+      ]
+    }
+  }
+}

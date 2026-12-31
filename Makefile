@@ -30,3 +30,8 @@ figures:
 .PHONY: test-visualize
 test-visualize:
 	$(PYTHON) tools/test_visualize.py
+
+.PHONY: test-worker
+test-worker:
+	$(PYTHON) tools/test_worker.py
+	$(PYTHON) -m unittest lab.commercial.test_release

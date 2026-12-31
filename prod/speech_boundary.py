@@ -1,9 +1,14 @@
-"""Local speech detection. Noncommercial research weights. Call detect(path) or detect(mono_int16_16k)."""
+"""Local speech detection. Select commercial or research weights with detect(source, profile=...)."""
 
+import argparse
+import hashlib
+import json
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from itertools import pairwise
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import onnxruntime as ort
@@ -13,18 +18,55 @@ from scipy.fft import rfft
 RATE = 16000
 
 
-def _load(filename):
-    path = Path(__file__).resolve().parent / "models" / filename
-    if not path.is_file():
-        raise FileNotFoundError(f"Missing {path}. Deploy models/ beside speech_boundary.py.")
+MODELS = Path(__file__).resolve().parent / "models"
+PROFILES = {
+    "research": "8faddd2bf95525c463ee2c264d2dddbb91727c95883f650090bc50a209f798c3",
+    "commercial": "d4cce0a0e401627551429db0c64df52347f03d0c117447f8e3a20ce9df8625c3",
+}
+VAD_SHA = "3b976c352c74cfc7bcf1755cddd3c69a0dc0604f215d9efcca7f4aec82c86b3e"
+
+
+def _checked(path, expected):
+    content = path.read_bytes()
+    if hashlib.sha256(content).hexdigest() != expected:
+        raise ValueError(f"Checksum mismatch for {path}")
+    return content
+
+
+def _session(path, sha):
     opts = ort.SessionOptions()
     opts.intra_op_num_threads = 1
-    return ort.InferenceSession(str(path), opts, providers=["CPUExecutionProvider"])
+    return ort.InferenceSession(_checked(path, sha), opts, providers=["CPUExecutionProvider"])
 
 
-_VAD, _PAUSE, _GAPS, _EDGES = (
-    _load(name) for name in ("vad.onnx", "pause.onnx", "gaps.onnx", "edges.onnx")
-)
+@lru_cache(maxsize=1)
+def _vad():
+    return _session(MODELS / "shared/vad.onnx", VAD_SHA)
+
+
+def _read_bundle(folder, profile, digest):
+    cfg = json.loads(_checked(folder / "profile.json", digest))
+    if cfg["profile"] != profile:
+        raise ValueError("Model profile mismatch")
+    sessions = {
+        name: _session(folder / name, cfg["sha256"][name])
+        for name in ("pause.onnx", "gaps.onnx", "edges.onnx")
+    }
+    return SimpleNamespace(
+        id=cfg["id"],
+        seed=cfg["seed"],
+        decoder=cfg["decoder"],
+        pause=sessions["pause.onnx"],
+        gaps=sessions["gaps.onnx"],
+        edges=sessions["edges.onnx"],
+    )
+
+
+@lru_cache(maxsize=2)
+def _bundle(profile):
+    if profile not in PROFILES:
+        raise ValueError("Expected profile 'commercial' or 'research'")
+    return _read_bundle(MODELS / profile, profile, PROFILES[profile])
 
 
 def _voice(x):
@@ -38,7 +80,7 @@ def _voice(x):
         frames = sliding_window_view(chunk, 576)[::512]
         padded = np.pad(frames, ((0, 0), (0, 64)), mode="reflect")
         bands = abs(rfft(sliding_window_view(padded, 256, axis=1)[:, ::128] * window))
-        probs, h, c = _VAD.run(None, {"input": bands.reshape(-1, 516), "h": h, "c": c})
+        probs, h, c = _vad().run(None, {"input": bands.reshape(-1, 516), "h": h, "c": c})
         out.append(probs)
     return np.concatenate(out)
 
@@ -73,11 +115,11 @@ def _runs(mask, n, gap, minimum=1280):
     return merged[merged[:, 1] - merged[:, 0] >= minimum]
 
 
-def _refine(data, spans):
+def _refine(bundle, data, spans):
     if not len(spans):
         return []
     batches = (spans[i : i + 128] for i in range(0, len(spans), 128))
-    pred = np.concatenate([_EDGES.run(None, dict(data, spans=batch))[0] for batch in batches])
+    pred = np.concatenate([bundle.edges.run(None, dict(data, spans=batch))[0] for batch in batches])
     mid = (spans[:-1, 1] + spans[1:, 0]) // 2
     pred[:, 0] = np.maximum(pred[:, 0], np.r_[0, mid])
     pred[:, 1] = np.minimum(pred[:, 1], np.r_[mid, data["length"]])
@@ -86,9 +128,9 @@ def _refine(data, spans):
     return pred.tolist()
 
 
-def _path(prob, onset, offset):
+def _path(prob, onset, offset, cost, bias):
     """Binary Viterbi. Remember only forced switches for the backward pass."""
-    steps = (2 * prob - 1 - 0.08, -10 * (1 - 0.8 * onset), 10 * (1 - 0.8 * offset))
+    steps = (2 * prob - 1 + bias, -(cost / 2) * (1 - 0.8 * onset), (cost / 2) * (1 - 0.8 * offset))
     delta, switches = 0.0, [0] * len(prob)
     for i, (margin, lo, hi) in enumerate(zip(*(v.tolist() for v in steps))):
         switches[i] = -1 if delta < lo else 1 if delta > hi else 0
@@ -101,32 +143,37 @@ def _path(prob, onset, offset):
     return np.asarray(switches)
 
 
-def _learned(data, tracks, fine):
-    spec, n = data["spec"], int(data["length"])
+def _scores(bundle, data, tracks, fine):
+    spec = data["spec"]
     grid = spec[1::2] if len(spec) % 2 == 0 else np.vstack((spec[1::2], spec[-1]))
     levels = np.percentile(grid[::3, :9], (8, 90), axis=0).astype("f")
     outputs = []
     for a in range(0, len(grid), 6000):
         start, stop = max(0, a - 160), a + 6160
         feed = {"spec": grid[start:stop], "tracks": tracks[:, start:stop], "levels": levels}
-        outputs.append(_PAUSE.run(None, feed)[0][:, a - start : a - start + 6000])
+        outputs.append(bundle.pause.run(None, feed)[0][:, a - start : a - start + 6000])
     coarse, raw, on, off = np.concatenate(outputs, axis=1)
     state = np.zeros(len(grid), "f")
     if len(fine) > 1:
         q = np.percentile(spec[::10, :9], (8, 40, 90), axis=0)
         batches = (fine[i : i + 257] for i in range(0, len(fine) - 1, 256))
-        gaps = np.concatenate([_GAPS.run(None, dict(data, spans=batch, levels=q))[0] for batch in batches])
+        gaps = np.concatenate(
+            [bundle.gaps.run(None, dict(data, spans=batch, levels=q))[0] for batch in batches]
+        )
     for i, (a, b) in enumerate(fine // 160):
         state[a:b] = 1
         if i:
             state[fine[i - 1, 1] // 160 : a] = 1 - gaps[i - 1]
     prob = 0.55 * coarse + 0.20 * raw + 0.15 * state + 0.10 * tracks.mean(0)
-    return _refine(data, _runs(_path(prob, on, off), n, 1280))
+    return prob, on, off
 
 
-def _repair(basic, fine, learned):
-    # Reopen supported 190 ms pauses. Prefer finer cuts on disagreements over 5.5 s.
-    gaps = [(b, c) for (_, b), (c, _) in pairwise(fine) if c - b >= 3040]
+def _learned(bundle, data, scores, cost, bias):
+    return _refine(bundle, data, _runs(_path(*scores, cost, bias), int(data["length"]), 1280))
+
+
+def _repair(basic, fine, learned, gap_ms, limit_ms):
+    gaps = [(b, c) for (_, b), (c, _) in pairwise(fine) if c - b >= 16 * gap_ms]
     split, j = [], 0
     for a, b in basic:
         while j < len(gaps) and gaps[j][0] < b:
@@ -147,14 +194,13 @@ def _repair(basic, fine, learned):
             end = max(end, b)
             i += 1
         rule, net = parts
-        result.extend(net if net and (not rule or end - start <= 88000) else rule)
+        result.extend(net if net and (not rule or end - start <= 16 * limit_ms) else rule)
     return result
 
 
-def _segments(x):
+def _features(x):
     n = len(x)
-    if n < 960 or not x.any():
-        return []
+    _vad()
     with ThreadPoolExecutor(2) as pool:
         jobs = [pool.submit(_voice, audio) for audio in (x, x[::-1])]
         spec = _spectrum(x)
@@ -170,11 +216,28 @@ def _segments(x):
         return _runs(p[last] >= high, n, gap, minimum)
 
     basic, fine = propose(0.45, 0.33, 2880, 1280), propose(0.58, 0.50, 800, 960)
-    return _repair(_refine(data, basic), _refine(data, fine), _learned(data, tracks, fine))
+    return data, tracks, basic, fine
 
 
-def detect(source, *, reduce_rumble=False):
+def _segments(x, bundle):
+    if len(x) < 960 or not x.any():
+        return []
+    return _decode(bundle, *_features(x))
+
+
+def _decode(bundle, data, tracks, basic, fine):
+    scores = _scores(bundle, data, tracks, fine)
+    cfg = bundle.decoder
+    learned = _learned(bundle, data, scores, cfg["cost"], cfg["bias"])
+    return _repair(
+        _refine(bundle, data, basic), _refine(bundle, data, fine), learned, cfg["gap_ms"], cfg["limit_ms"]
+    )
+
+
+def detect(source, *, profile="research", reduce_rumble=False):
     """Return half-open intervals on the decoded audio clock. Pass a path or 16 kHz mono int16."""
+    bundle = _bundle(profile)
+    _vad()
     if isinstance(source, np.ndarray):
         if source.ndim != 1 or source.dtype != np.int16:
             raise ValueError("Expected mono int16 PCM at 16000 Hz")
@@ -184,7 +247,13 @@ def detect(source, *, reduce_rumble=False):
         cmd.append(str(Path(source).resolve()))
         cmd += ["-map", "0:a:0", "-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1"]
         x = np.frombuffer(subprocess.check_output(cmd), "<i2")
-    result = {"sample_rate": RATE, "method": "local", "seed": 1701}
+    result = {
+        "sample_rate": RATE,
+        "method": "local",
+        "seed": bundle.seed,
+        "profile": profile,
+        "model_id": bundle.id,
+    }
     if reduce_rumble:
         from scipy.signal import butter, sosfiltfilt
 
@@ -194,6 +263,15 @@ def detect(source, *, reduce_rumble=False):
         result["analysis_highpass_hz"] = 100
     result["segments"] = [
         {"start_sample": a, "stop_sample": b, "start_time": a / RATE, "stop_time": b / RATE}
-        for a, b in _segments(x)
+        for a, b in _segments(x, bundle)
     ]
     return result
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("source", type=Path)
+    cli.add_argument("--profile", choices=tuple(PROFILES), required=True)
+    cli.add_argument("--reduce-rumble", action="store_true")
+    args = cli.parse_args()
+    print(json.dumps(detect(args.source, profile=args.profile, reduce_rumble=args.reduce_rumble)))
