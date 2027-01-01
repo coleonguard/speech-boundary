@@ -24,3 +24,6 @@ __pycache__/
 
 # Only the documented demo belongs in the repository.
 !docs/examples/Speech_Boundary_Comparison.mp4
+
+# Optional verified DeepFilterNet executable, installed at build time.
+/prod/bin/

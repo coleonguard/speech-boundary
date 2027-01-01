@@ -234,19 +234,58 @@ def _decode(bundle, data, tracks, basic, fine):
     )
 
 
-def detect(source, *, profile="research", reduce_rumble=False):
-    """Return half-open intervals on the decoded audio clock. Pass a path or 16 kHz mono int16."""
-    bundle = _bundle(profile)
-    _vad()
+def _audio_module():
+    if __package__:
+        from . import suppression as audio
+    else:
+        import suppression as audio
+    return audio
+
+
+def _original(source, stream, start, stop):
     if isinstance(source, np.ndarray):
         if source.ndim != 1 or source.dtype != np.int16:
             raise ValueError("Expected mono int16 PCM at 16000 Hz")
-        x = source
+        return source[round(start * RATE) : None if stop is None else round(stop * RATE)]
     else:
         cmd = ["ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe", "-i"]
         cmd.append(str(Path(source).resolve()))
-        cmd += ["-map", "0:a:0", "-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1"]
+        cmd += ["-map", f"0:a:{stream}", "-vn", "-ac", "1", "-ar", "16000"]
+        if start or stop is not None:
+            trim = f"atrim=start_sample={round(start * RATE)}"
+            if stop is not None:
+                trim += f":end_sample={round(stop * RATE)}"
+            cmd += ["-af", "aformat=sample_fmts=s16:sample_rates=16000:channel_layouts=mono," + trim]
+        cmd += ["-f", "s16le", "pipe:1"]
         x = np.frombuffer(subprocess.check_output(cmd), "<i2")
+    return x
+
+
+def detect(
+    source,
+    *,
+    profile="research",
+    reduce_rumble=False,
+    suppression="off",
+    strength=1.0,
+    bypass_db=41.0,
+    detect_on="processed",
+    output_wav=None,
+    deep_filter=None,
+    sample_rate=None,
+    stream=0,
+    start=0.0,
+    stop=None,
+):
+    """Return half-open intervals on the source timeline. Cleanup and WAV output are opt-in."""
+    if detect_on not in ("original", "processed"):
+        raise ValueError("detect_on must be original or processed")
+    if not 0 <= strength <= 1 or not 0 <= bypass_db <= 100:
+        raise ValueError("Expected strength 0..1 and bypass_db 0..100")
+    if sample_rate is not None and not isinstance(source, np.ndarray):
+        raise ValueError("sample_rate is only for PCM input")
+    bundle = _bundle(profile)
+    _vad()
     result = {
         "sample_rate": RATE,
         "method": "local",
@@ -254,6 +293,45 @@ def detect(source, *, profile="research", reduce_rumble=False):
         "profile": profile,
         "model_id": bundle.id,
     }
+    if (
+        suppression == "off"
+        and output_wav is None
+        and sample_rate is None
+        and stream == 0
+        and start == 0
+        and stop is None
+    ):
+        x = _original(source, 0, 0, None)
+    else:
+        audio = _audio_module()
+        rate = RATE if sample_rate is None else sample_rate
+        processed, meta = audio.enhance(
+            source,
+            mode=suppression,
+            strength=strength,
+            bypass_db=bypass_db,
+            deep_filter=deep_filter,
+            output_wav=output_wav,
+            sample_rate=rate,
+            stream=stream,
+            start=start,
+            stop=stop,
+        )
+        use_wet = meta["applied"] and detect_on == "processed"
+        meta["detected_on"] = "processed" if use_wet else "original"
+        result["suppression"] = meta
+        if not meta["applied"] and processed.ndim == 1 and meta["sample_rate"] == RATE:
+            x = processed
+        elif use_wet or isinstance(source, np.ndarray):
+            chosen = processed if use_wet else source[meta["start_sample"] : meta["stop_sample"]]
+            if chosen.ndim == 2:
+                chosen = audio._pcm(chosen.mean(axis=1))
+            x = audio._resample(chosen, meta["sample_rate"], RATE)
+            if stop is not None:
+                x = x[: round(stop * RATE) - round(start * RATE)]
+        else:
+            # Keep FFmpeg's original detector samples, including on a clean bypass.
+            x = _original(source, stream, start, stop)
     if reduce_rumble:
         from scipy.signal import butter, sosfiltfilt
 
@@ -261,17 +339,41 @@ def detect(source, *, profile="research", reduce_rumble=False):
             y = sosfiltfilt(butter(2, 100, btype="highpass", fs=RATE, output="sos"), x)
             x = np.rint(y).clip(-32768, 32767).astype("<i2")
         result["analysis_highpass_hz"] = 100
-    result["segments"] = [
-        {"start_sample": a, "stop_sample": b, "start_time": a / RATE, "stop_time": b / RATE}
-        for a, b in _segments(x, bundle)
-    ]
+    origin = round(start * RATE)
+    result["segments"] = []
+    for lo, hi in _segments(x, bundle):
+        a, b = lo + origin, hi + origin
+        result["segments"].append(
+            {"start_sample": a, "stop_sample": b, "start_time": a / RATE, "stop_time": b / RATE}
+        )
     return result
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("source", type=Path)
-    cli.add_argument("--profile", choices=tuple(PROFILES), required=True)
+    job = cli.add_mutually_exclusive_group(required=True)
+    job.add_argument("--profile", choices=tuple(PROFILES))
+    job.add_argument("--audio-only", action="store_true", help="Write audio without running detection")
     cli.add_argument("--reduce-rumble", action="store_true")
-    args = cli.parse_args()
-    print(json.dumps(detect(args.source, profile=args.profile, reduce_rumble=args.reduce_rumble)))
+    cli.add_argument("--suppression", choices=("off", "auto", "on"), default="off")
+    cli.add_argument("--strength", type=float, default=1.0, help="Wet fraction from 0 to 1")
+    cli.add_argument("--bypass-db", type=float, default=41.0, help="Auto bypass contrast threshold, 0 to 100")
+    cli.add_argument("--detect-on", choices=("original", "processed"))
+    cli.add_argument("--output-wav", type=Path, help="Write the selected audio to a new PCM16 WAV")
+    cli.add_argument("--deep-filter", type=Path, help="Path to the pinned DeepFilterNet3 executable")
+    cli.add_argument("--stream", type=int, default=0, help="Zero-based audio stream index")
+    cli.add_argument("--start", type=float, default=0.0, help="Inclusive source time in seconds")
+    cli.add_argument("--stop", type=float, help="Exclusive source time in seconds")
+    opts = vars(cli.parse_args())
+    if opts.pop("audio_only"):
+        if not opts["output_wav"] or opts["reduce_rumble"] or opts["detect_on"]:
+            cli.error("--audio-only requires --output-wav and excludes --reduce-rumble and --detect-on")
+        for key in ("profile", "detect_on", "reduce_rumble"):
+            del opts[key]
+        opts["mode"] = opts.pop("suppression")
+        _, result = _audio_module().enhance(**opts)
+    else:
+        opts["detect_on"] = opts["detect_on"] or "processed"
+        result = detect(**opts)
+    print(json.dumps(result))

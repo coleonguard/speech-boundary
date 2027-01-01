@@ -2,14 +2,14 @@
 
 [Research and dataset review](review.md) · [Try the local preview](protocol.md#run-locally) · [Benchmark protocol](protocol.md) · [Result files](results/)
 
-**Start with DeepFilterNet3 as an optional dialogue effect.** It produced the best average intelligibility score in this comparison, with almost the same signal fidelity as the more compute-intensive DPDFNet8 HR. It also gave the lowest mean boundary error on noisy speech. Keep an unprocessed path for clean recordings. The production detector and its released models are unchanged.
+**DeepFilterNet3 is available as an optional dialogue effect in the [production worker](../../prod/#optional-background-noise-suppression).** It produced the best average intelligibility score in this comparison, with almost the same signal fidelity as the more compute-intensive DPDFNet8 HR. It also gave the lowest mean boundary error on noisy speech. The [follow-up bypass study](bypass/) tests automatic routing on real recordings. The detector's released weights are unchanged.
 
 | Decision | First choice | Reason |
 |---|---|---|
 | Versatile cleanup | DeepFilterNet3 | +10.54 dB mean SI-SDR, highest mean STOI, 0.156 CPU seconds per audio second in a short local test. |
 | Gentle playback | 75% DeepFilterNet3, 25% original | Smaller gain in fidelity, fewer large intelligibility drops. |
 | Tightest noisy cuts at the 95th percentile | DPDFNet8 HR | 176.6 ms p95 on this panel. Slower in our runtime and more likely to reduce the intelligibility score. |
-| Clean or unknown material | Original with preview available | Full DeepFilterNet3 raised clean p95 error from 56.45 to 140.34 ms. A reliable automatic bypass still needs validation. |
+| Clean or unknown material | Original with preview available | Full DeepFilterNet3 raised clean p95 error from 56.45 to 140.34 ms. Auto reduced this to 82.69 ms on the same panel. |
 
 ![Change in waveform fidelity and intelligibility, followed by detector F1, merge counts and boundary errors across all methods.](results/comparison.png)
 
@@ -63,8 +63,8 @@ Each method's timing uses both endpoints of its matched segments. **Shared** use
 
 [All conditions and counts](results/boundaries.csv) · [Reader bootstrap intervals](results/paired.csv) · [Background-only trials](results/noise_only.csv) · [Reference and predicted intervals](results/predictions.jsonl)
 
-## Proposed editor behavior
+## Editor integration
 
-Let the editor audition the original, gentle and full cleanup on the same timeline. Store the original audio and edit decisions independently. When the user selects an effect, render from the original dialogue before mixing it back into the project. Preserve duration and compensate for fixed delay. Keep detection on the original by default. Test a separate full-strength analysis path on confirmed noisy recordings before enabling it automatically. Moving the playback slider should never shift a cut.
+Audition the original, gentle and full cleanup on the same timeline. Render from the original dialogue before mixing it back into the project. Choose `--detect-on original` to keep playback changes independent of cut suggestions. Choose `--detect-on processed` for a separate full-strength analysis pass on noisy recordings.
 
 This study evaluates released checkpoints without retraining. The [review](review.md) covers model rights, public datasets and a fresh listening test using consented footage. No external audio, binaries or enhancement weights are included. The next decision depends on blind listener preference and hand-labeled cuts across new speakers and recording environments.

@@ -1,6 +1,6 @@
 # Speech boundary worker
 
-Detect speech in local audio on CPU. The worker uses a single Python source file, a shared voice activity detector, and three ONNX files from one selected profile. It needs no PyTorch, training data or network connection.
+Detect speech in local audio on CPU. The detector uses a shared voice activity detector and three ONNX graphs from one selected profile. The optional [noise suppressor](#optional-background-noise-suppression) runs separately. It needs no PyTorch, training data or network connection.
 
 ## Model profiles
 
@@ -11,7 +11,7 @@ Detect speech in local audio on CPU. The worker uses a single Python source file
 
 Both profiles use the same [Silero VAD 6.3](models/shared/) front end. Include its [MIT license](SILERO_LICENSE.txt). The commercial profile retrains every local repair model and selects its decoder settings independently. The original training data for the frozen third-party detector is outside this review.
 
-**Pass `profile="commercial"` explicitly in production.** Existing Python callers that omit `profile` select `research` for compatibility. The CLI requires a profile. A missing file, wrong checksum or unknown profile fails the call. The worker never substitutes the other profile.
+**Pass `profile="commercial"` explicitly in production.** Existing Python callers that omit `profile` select `research` for compatibility. The CLI requires a profile for detection. A missing file, wrong checksum or unknown profile fails the call. The worker never substitutes the other profile.
 
 ## Commercial deployment
 
@@ -24,7 +24,7 @@ python -m zipfile -e build/speech-boundary-commercial.zip build/worker
 python build/worker/speech_boundary.py input.mp3 --profile commercial > segments.json
 ```
 
-Extract the ZIP into a clean directory on your worker. Install its `requirements.txt` and add that directory to the Python path. Paths to media require FFmpeg on `PATH`. In-memory PCM skips FFmpeg. The archive contains the source, dependencies list, README, notices, `models/shared/` and `models/commercial/`. Keep the model directories beside `speech_boundary.py`. For an existing full checkout you can run `python prod/speech_boundary.py input.wav --profile commercial` directly.
+Extract the ZIP into a clean directory on your worker. Install its `requirements.txt` and add that directory to the Python path. Paths to media require FFmpeg on `PATH`. Cleanup, stream selection, range selection and WAV export also use ffprobe for media files. In-memory PCM skips FFmpeg. The archive contains both Python modules, dependencies list, README, notices, `models/shared/` and `models/commercial/`. Keep the model directories beside `speech_boundary.py`. For an existing full checkout you can run `python prod/speech_boundary.py input.wav --profile commercial` directly.
 
 ```python
 from speech_boundary import detect
@@ -44,6 +44,92 @@ for segment in result["segments"]:
     start = segment["start_sample"]
     stop = segment["stop_sample"]
 ```
+
+## Optional background noise suppression
+
+Use `off` to keep the detector's previous behavior, `auto` to skip likely clean audio, or `on` to force [DeepFilterNet3](https://github.com/Rikorose/DeepFilterNet/releases/tag/v0.5.6) on non-silent material. The detector defaults to `off`. The standalone cleanup functions default to `auto`. There is one decision for the entire selected time range. Choose a new range when the recording environment changes.
+
+### Provision the optional effect
+
+```sh
+# From a checkout
+python prod/suppression.py --install
+
+# Or, inside an extracted deployment directory
+python suppression.py --install
+```
+
+Run **one** installer in the directory from which the worker will execute. It downloads a pinned upstream executable to `bin/` and verifies SHA-256. The executable includes the model. Both worker ZIPs include `suppression.py` and exclude the executable. For offline deployment, provision the target in advance or point `--deep-filter PATH`, `deep_filter=` or `SPEECH_BOUNDARY_DEEP_FILTER` to an identical verified binary. Inference makes no network calls. Off, zero strength and bypass paths work without the binary. A requested render with a missing or mismatched binary raises an error.
+
+The pinned targets are x86-64 Linux, arm64 Linux, Intel and Apple silicon macOS, and x86-64 Windows. Runtime verification for this study used x86-64 Linux. Review [upstream model terms](https://github.com/Rikorose/DeepFilterNet#license) and dependency notices before redistributing any binary. Source builds with different digests are rejected. Cleanup is separate from the detector's profile choice.
+
+### CLI
+
+From the repository root with FFmpeg and ffprobe installed, run a plain detection or write a cleaned listening copy. These two calls use the same source.
+
+```sh
+python prod/speech_boundary.py input.mov --profile commercial > original.json
+python prod/speech_boundary.py input.mov --profile commercial \
+    --suppression auto --strength 0.75 --detect-on original \
+    --output-wav dialogue.wav > decisions.json
+```
+
+To base the cuts on enhanced audio, select `--detect-on processed`. This example forces full cleanup on the second audio stream between 8 and 23 seconds and returns proposed edits on the source timeline.
+
+```sh
+python prod/speech_boundary.py input.mov --profile commercial \
+    --stream 1 --start 8 --stop 23 --suppression on --strength 1 \
+    --detect-on processed --output-wav excerpt.wav > excerpt.json
+```
+
+For audio alone, replace the profile with `--audio-only`. This returns the cleanup decision as JSON and skips detector loading. All CLI modes default to suppression off.
+
+```sh
+python prod/speech_boundary.py input.mov --audio-only --suppression auto \
+    --strength 0.75 --output-wav preview.wav > cleanup.json
+```
+
+| Python argument | CLI equivalent | Behavior |
+|---|---|---|
+| `suppression` | `--suppression off/auto/on` | Opt into cleanup. Use `mode` in `enhance` and `suppress`. |
+| `strength` | `--strength` | Linear wet fraction between 0 and 1. At 0 the worker skips the model. At 0.75 it returns 75% enhanced audio and 25% aligned original. Default 1. |
+| `bypass_db` | `--bypass-db` | Auto only. Default 41. Higher thresholds process more recordings. Lower thresholds favor bypass. This value describes spectral contrast. |
+| `detect_on` | `--detect-on original/processed` | Default `processed`. A bypass always analyzes the original. Choose `original` to audition the effect without moving the suggested cuts. |
+| `output_wav` | `--output-wav` | Optional path to a **new** WAV in an existing directory. Exports the selected range, including pauses. Nothing is written by default. Existing files are refused. |
+| `stream` | `--stream` | Zero-based index among audio streams, default 0. |
+| `start`, `stop` | `--start`, `--stop` | Seconds from decoded sample zero, inclusive start and exclusive stop. Default is the whole track. Rounding is to the nearest sample. |
+| `sample_rate` | Automatic for files | Supply the actual rate for predecoded PCM. Mono int16 defaults to 16 kHz. |
+
+### Python
+
+```python
+from prod.speech_boundary import detect
+from prod.suppression import enhance, suppress
+
+# A JSON-compatible result and, optionally, a separate output WAV.
+report = detect("input.mov", profile="commercial", suppression="auto",
+                strength=0.75, detect_on="original", output_wav="preview.wav")
+print(report["suppression"]["reason"], report["segments"])
+
+# In-memory cleanup only. No speech-boundary models are loaded.
+pcm, decision = enhance("input.mov", mode="auto", start=8, stop=23)
+# A decoded array can be processed directly. Use the original sample rate.
+dry, info = enhance("input.mov", mode="off")
+wet, decision = suppress(dry, info["sample_rate"], mode="on", strength=0.6)
+```
+
+Inside an extracted ZIP, import `speech_boundary` and `suppression` without the `prod.` prefix. `enhance` also accepts a NumPy array with `sample_rate=`. Use signed int16 PCM shaped `(frames,)` or `(frames, channels)`. The enhanced path accepts mono and stereo from 8 to 192 kHz. Files decode once to native-rate PCM16 for rendering. The detector may separately decode the original to preserve its existing FFmpeg sample clock. A bypass preserves decoded samples exactly, while exported WAVs always use PCM16. The worker leaves the source file untouched. For bypassed arrays the returned samples can share memory with the input.
+
+### Timing and decisions
+
+- `segments` use **16 kHz, source-relative** indices. The `suppression` block reports **native-rate** `start_sample`, `stop_sample`, `frames`, `sample_rate` and `channels` for the rendered interval. Subtract its start time before using a source-relative cut in an excerpt. Running on a subrange changes the detector's available context.
+- The block also gives the requested `mode`, `strength`, `applied`, `reason`, `range_db`, `bypass_db`, `model` and actual `detected_on`. The original call with all defaults preserves the old JSON schema. `off`, `zero_strength`, `silence`, `too_short`, `insufficient_audio` and `clean` leave the inputs dry. `forced` and `noise` invoke the model.
+- Auto examines 20 ms frames in each channel, ignores near-digital silence and measures the contrast between loud frames and persistent background energy. Fewer than 25 usable frames on every channel triggers bypass. For long inputs it samples up to 2,000 frames per channel. The lowest channel contrast drives a single decision. Isolated noises and other speakers can slip through. Loud continuous material can be treated as noise.
+- Each processed range uses one local render at 48 kHz, with delay compensation and 200 ms of end padding. The worker restores the original rate and frame count before blending. `reduce_rumble` remains a separate analysis-only option. Use dialogue tracks, as suppression can change ambience and music. Processing uses memory and temporary disk proportional to the selected duration.
+
+On held-out real recordings, auto bypassed 96/115 clean audiobook clips and processed 161/223 field clips with low predicted background quality. It missed 10/24 noisy typing clips. For short bursts, select the affected range and try `on`.
+
+[Bypass results and limitations](../lab/suppression/bypass/) · [Comparison of enhancement methods](../lab/suppression/)
 
 ## What the worker returns
 

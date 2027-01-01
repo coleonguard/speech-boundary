@@ -34,4 +34,4 @@ test-visualize:
 .PHONY: test-worker
 test-worker:
 	$(PYTHON) tools/test_worker.py
-	$(PYTHON) -m unittest lab.commercial.test_release
+	$(PYTHON) -m unittest lab.commercial.test_release tools.test_suppression

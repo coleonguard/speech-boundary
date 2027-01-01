@@ -17,6 +17,7 @@ def package(profile, output):
     worker._bundle(profile)
     files = [
         "speech_boundary.py",
+        "suppression.py",
         "requirements.txt",
         "README.md",
         "SILERO_LICENSE.txt",

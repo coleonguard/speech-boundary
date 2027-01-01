@@ -47,13 +47,21 @@ The demo, figures and original three-seed benchmark below document the **researc
 
 ## Background noise suppression
 
-The [suppression study](lab/suppression/) compares seven processing options with the original audio. It measures waveform quality on 824 noisy clips and tests whether the commercial detector finds better cuts on a separate panel of 24 readers.
+The [production worker](prod/#optional-background-noise-suppression) now supports optional DeepFilterNet3 cleanup with adjustable strength. Detection defaults to `off`. Select `auto` to bypass likely clean audio or `on` to force cleanup. Export a separate WAV, run detection only, or do both in one call.
 
-On 177 noisy segment trials, DeepFilterNet3 improved segment F1 from **61.98% to 93.15%** and cut p95 boundary error from **772 to 204 ms**. On clean speech, p95 rose from 56 to 140 ms. These results support an optional effect with a bypass.
+```sh
+python prod/suppression.py --install
+python prod/speech_boundary.py input.mov --profile commercial --suppression auto \
+    --strength 0.75 --detect-on original --output-wav cleaned.wav > segments.json
+```
 
-The production worker still leaves playback untouched. Its optional `reduce_rumble` filter changes only the signal used for detection. To hear the different options on your own media, use the [local preview](lab/suppression/protocol.md#run-locally).
+This example uses the original signal for detection. Select `--detect-on processed` to analyze cleaned audio. For audio alone, use `--audio-only` and omit both `--profile` and `--detect-on`. The separate `reduce_rumble` filter still changes only the analysis signal.
 
-[Comparison chart](lab/suppression/results/comparison.png) · [Literature and dataset licenses](lab/suppression/review.md) · [Reproduce the benchmark](lab/suppression/protocol.md)
+On [held-out real recordings](lab/suppression/bypass/), auto left **96 of 115 clean audiobook excerpts** untouched and processed **161 of 223 field excerpts** estimated to be noisy by DNSMOS. It detected persistent fans more reliably than intermittent typing.
+
+On a controlled timing panel of 24 readers, full-strength auto processing improved noisy segment F1 from **61.98% to 93.15%** and cut p95 boundary error from **772 to 204 ms**. Clean p95 was **56 ms off, 83 ms auto, 140 ms forced**.
+
+[Bypass chart](lab/suppression/bypass/results/bypass.png) · [Seven processing options](lab/suppression/) · [Literature and dataset licenses](lab/suppression/review.md) · [Reproduce the benchmark](lab/suppression/protocol.md)
 
 ## See the edits
 
