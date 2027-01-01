@@ -1,0 +1,7 @@
+-r ../../prod/requirements.txt
+soundfile==0.14.0
+pystoi==0.4.1
+pyrnnoise==0.4.6
+sherpa-onnx==2.0.4
+sherpa-onnx-core==2.0.4
+matplotlib==3.10.8

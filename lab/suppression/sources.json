@@ -1,0 +1,57 @@
+{
+  "deep-filter": [
+    "https://github.com/Rikorose/DeepFilterNet/releases/download/v0.5.6/deep-filter-0.5.6-x86_64-unknown-linux-musl",
+    "70775e251eee44c0f2451a1e833326cf8bcbbe304d3e7cd12851e6fce72ef7da",
+    36417296
+  ],
+  "logfiles.zip": [
+    "https://datashare.ed.ac.uk/bitstream/handle/10283/2791/logfiles.zip?sequence=4&isAllowed=y",
+    "ab37c41f31bc2b6c204cc10c8e5bb8bde800307fdb49f277e366d986fefc9e39",
+    115932
+  ],
+  "clean_testset_wav.zip": [
+    "https://datashare.ed.ac.uk/bitstream/handle/10283/2791/clean_testset_wav.zip?sequence=1&isAllowed=y",
+    "b60bfc2b9df38466d8eb45057c087c6e5dee196c67a0ed7bca628ae2a8611c4e",
+    154332064
+  ],
+  "noisy_testset_wav.zip": [
+    "https://datashare.ed.ac.uk/bitstream/handle/10283/2791/noisy_testset_wav.zip?sequence=5&isAllowed=y",
+    "ba4a893f45b627f15209ba30ab584dd495b3680cd6f216dd08d143a257611993",
+    170578854
+  ],
+  "DWASHING_16k.zip": [
+    "https://zenodo.org/records/1227121/files/DWASHING_16k.zip?download=1",
+    "f687c0806b0e9731b71a9c01c6134a21330efc5fa4aa7ee97cf4df276ad1dae1",
+    102343250
+  ],
+  "STRAFFIC_16k.zip": [
+    "https://zenodo.org/records/1227121/files/STRAFFIC_16k.zip?download=1",
+    "2df9b444afb3b789df92d96cb6f58a50653cdbbbe7e7e74fcd9de2af6385fbea",
+    118572691
+  ],
+  "PCAFETER_16k.zip": [
+    "https://zenodo.org/records/1227121/files/PCAFETER_16k.zip?download=1",
+    "89be7194b83cd583c4b12f4bf7c19e9cf0e612b95312e9f4aedc968cd811bcd5",
+    107431494
+  ],
+  "test-clean.tar.gz": [
+    "https://www.openslr.org/resources/12/test-clean.tar.gz",
+    "39fde525e59672dc6d1551919b1478f724438a95aa55f874b576be21967e6c23",
+    346663984
+  ],
+  "librispeech_alignments.zip": [
+    "https://zenodo.org/records/2619474/files/librispeech_alignments.zip?download=1",
+    "6ac1d003cf54dbf7968adc8f3a0ce59e0345d8458847477bb70d57f49c577b16",
+    623023332
+  ],
+  "dpdfnet2_48khz_hr.onnx": [
+    "https://huggingface.co/Ceva-IP/DPDFNet/resolve/main/onnx/dpdfnet2_48khz_hr.onnx",
+    "7f0575a5cec0ba4ffd8f8bd657e06d007e4ccdd955d76faab922b9d3291dc14b",
+    10493337
+  ],
+  "dpdfnet8_48khz_hr.onnx": [
+    "https://huggingface.co/Ceva-IP/DPDFNet/resolve/main/onnx/dpdfnet8_48khz_hr.onnx",
+    "7b3afbb260a08fe9af3d16e3bda992971be1e7e951d1dee7c2d235f5c43f5631",
+    14857107
+  ]
+}

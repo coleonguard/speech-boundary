@@ -2,7 +2,7 @@
 
 Find where speech starts and stops in a recording. The offline Python worker returns sample indices and seconds for an editor to preview. It accepts local files through FFmpeg or decoded PCM and leaves the original media untouched.
 
-[Choose a model](#choose-a-model) · [Python worker](prod/) · [Compare profiles](#compare-profiles) · [See the edits](#see-the-edits) · [Make a video](#make-a-video) · [Research benchmark](#benchmark) · [Training data](#training-and-test-data) · [Study PDF](docs/Speech_Repair_Study.pdf)
+[Choose a model](#choose-a-model) · [Python worker](prod/) · [Compare profiles](#compare-profiles) · [Noise suppression](#background-noise-suppression) · [See the edits](#see-the-edits) · [Make a video](#make-a-video) · [Research benchmark](#benchmark) · [Training data](#training-and-test-data) · [Study PDF](docs/Speech_Repair_Study.pdf)
 
 ## Choose a model
 
@@ -44,6 +44,16 @@ Both workers ran at seed 1701 on the same 66 tracks, covering **4,813 underlying
 Timing is measured on matched speech segments. On the **7,101 segment trials both workers matched**, the commercial model averaged 126.5 ms versus 128.9 ms for research. The commercial worker found 175 fewer matches overall. It split fewer phrases and merged more neighboring phrases. Review proposed cuts before applying them, especially in meetings where both models had low segment precision.
 
 The demo, figures and original three-seed benchmark below document the **research** profile. The [commercial training procedure](lab/commercial/) and [same-recording comparison](lab/commercial/results/heldout.csv) are separate.
+
+## Background noise suppression
+
+The [suppression study](lab/suppression/) compares seven processing options with the original audio. It measures waveform quality on 824 noisy clips and tests whether the commercial detector finds better cuts on a separate panel of 24 readers.
+
+On 177 noisy segment trials, DeepFilterNet3 improved segment F1 from **61.98% to 93.15%** and cut p95 boundary error from **772 to 204 ms**. On clean speech, p95 rose from 56 to 140 ms. These results support an optional effect with a bypass.
+
+The production worker still leaves playback untouched. Its optional `reduce_rumble` filter changes only the signal used for detection. To hear the different options on your own media, use the [local preview](lab/suppression/protocol.md#run-locally).
+
+[Comparison chart](lab/suppression/results/comparison.png) · [Literature and dataset licenses](lab/suppression/review.md) · [Reproduce the benchmark](lab/suppression/protocol.md)
 
 ## See the edits
 

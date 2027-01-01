@@ -1,0 +1,9 @@
+method,samples,lag_samples,cpu_seconds_per_audio_second
+raw,240096,0,0.00042
+highpass,240096,0,0.00125
+afftdn,240096,0,0.02705
+rnnoise,240096,-1,0.04928
+df3,240096,0,0.15583
+df3_mix,240096,0,0.15594
+dpdf2,240096,0,0.51601
+dpdf8,240096,0,1.19775
