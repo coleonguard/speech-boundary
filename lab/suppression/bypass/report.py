@@ -1,5 +1,6 @@
 """Join the two production passes and calculate bypass rates and paired quality changes."""
 
+import argparse
 import csv
 from pathlib import Path
 
@@ -20,8 +21,13 @@ def read(path):
         return list(csv.DictReader(f))
 
 
-def collect():
-    forced = read(DIR / "forced.csv")
+def collect(reuse_reference=False):
+    if reuse_reference:
+        # Only reuse the unprocessed and forced scores. Always read new auto results.
+        forced = [dict(r, split="dev") for r in read(RESULTS / "development.csv")]
+        forced += [dict(r, split="test") for r in read(RESULTS / "trials.csv")]
+    else:
+        forced = read(DIR / "forced.csv")
     auto = read(DIR / "auto.csv")
     if len({r["id"] for r in forced}) != len(forced):
         raise ValueError("Duplicate forced recordings")
@@ -32,10 +38,15 @@ def collect():
     dev = []
     for r in forced:
         if r["split"] == "dev":
-            _, db = _decision(input_pcm(r), 16000, "auto", 1.0, 41.0)
-            dev.append({k: r[k] for k in ("id", "group", "category", "raw_background")} | {"range_db": db})
+            reason, db = _decision(input_pcm(r), 16000, "auto", 1.0, 41.0)
+            dev.append(
+                {k: r[k] for k in ("id", "group", "category", "raw_background")}
+                | {"range_db": db, "reason": reason}
+            )
             continue
         row = by_id.pop(r["id"])
+        if reuse_reference and r["range_db"] != row["range_db"]:
+            raise ValueError(f"Original contrast changed for {r['id']}")
         item = {k: r[k] for k in ("id", "group", "category", "scene")} | {
             "range_db": row["range_db"],
             "reason": row["reason"],
@@ -121,7 +132,13 @@ def sweep(rows):
 
 
 if __name__ == "__main__":
-    test, dev = collect()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--reuse-reference",
+        action="store_true",
+        help="Use published input and forced scores with fresh auto runs",
+    )
+    test, dev = collect(**vars(parser.parse_args()))
     table(DIR / "trials.csv", test)
     table(DIR / "development.csv", dev)
     table(DIR / "calibration.csv", sweep(dev))

@@ -124,7 +124,7 @@ def _validate(samples, rate):
         raise ValueError("Expected int16 PCM shaped (frames,) or (frames, 1 or 2)")
 
 
-def _decision(samples, rate, mode, strength, bypass_db):
+def _decision(samples, rate, mode, strength, bypass_db, details=None):
     if mode not in ("auto", "on", "off") or not 0 <= strength <= 1 or not 0 <= bypass_db <= 100:
         raise ValueError("Expected off/auto/on, strength 0..1 and bypass_db 0..100")
     if mode == "off":
@@ -135,13 +135,14 @@ def _decision(samples, rate, mode, strength, bypass_db):
         return "silence", None
     if mode == "on":
         return "forced", None
-    return _auto(samples, rate, bypass_db)
+    return _auto(samples, rate, bypass_db, details)
 
 
 def suppress(samples, sample_rate=16000, *, mode="auto", strength=1.0, bypass_db=41.0, deep_filter=None):
     """Return (PCM, decision). Unchanged audio shares storage with the input."""
     _validate(samples, sample_rate)
-    reason, span = _decision(samples, sample_rate, mode, strength, bypass_db)
+    details = {}
+    reason, span = _decision(samples, sample_rate, mode, strength, bypass_db, details)
     apply = reason in ("forced", "noise")
     result = samples
     if apply:
@@ -152,6 +153,7 @@ def suppress(samples, sample_rate=16000, *, mode="auto", strength=1.0, bypass_db
             wet if strength == 1 else _pcm(strength * wet.astype("f") + (1 - strength) * samples.astype("f"))
         )
     return result, {
+        **details,
         "mode": mode,
         "applied": apply,
         "reason": reason,
@@ -165,30 +167,68 @@ def suppress(samples, sample_rate=16000, *, mode="auto", strength=1.0, bypass_db
     }
 
 
-def _auto(samples, rate, threshold):
-    # Compare speech peaks with the persistent spectrum. Limit FFT work on long files.
-    count = len(samples) // max(1, round(rate / 50))
+def _spectrum(frames):
+    # Bins are ~50 Hz apart. Keep the speech band and avoid DC.
+    return abs(np.fft.rfft(frames * np.hanning(frames.shape[-1]), axis=-1)[..., 2:161]) ** 2
+
+
+def _intermittent(energy, peak, threshold):
+    # Look for a quieter source that persists through dips in foreground speech.
+    # Each row contains contiguous frames. Never join disjoint samples into a window.
+    windows = np.lib.stride_tricks.sliding_window_view(energy, 20, axis=-1)
+    quiet = peak * 10 ** (-(threshold - 8) / 10)
+    loud = peak * 10 ** (-15 / 10)
+    hits = ((windows < quiet).sum(-1) <= 2) & ((windows > loud).sum(-1) <= 2)
+    starts = np.flatnonzero(hits)
+    # Require time coverage as well as separation. One short burst is insufficient.
+    return len(starts) >= max(40, 0.08 * hits.size) and starts[-1] - starts[0] >= 100
+
+
+def _auto(samples, rate, threshold, details=None):
+    size = round(rate / 50)
+    count = len(samples) // size
     if count < 25:
         return "too_short", None
     ranges = []
+    candidates = []
     for channel in samples.reshape(len(samples), -1).T:
-        size = round(rate / 50)
         frames = channel[: count * size].reshape(count, size)
-        if count > 2000:
-            frames = frames[np.linspace(0, count - 1, 2000, dtype=int)]
-        frames = frames.astype("f")
-        frames = frames[(frames**2).mean(1) > 4]
-        if len(frames) < 25:
+        sampled = frames if count <= 2000 else frames[np.linspace(0, count - 1, 2000, dtype=int)]
+        sampled = sampled.astype("f")
+        good = (sampled**2).mean(1) > 4
+        if good.sum() < 25:
             continue
-        # Bins are ~50 Hz apart. Keep the speech band and avoid DC.
-        power = abs(np.fft.rfft(frames * np.hanning(size), axis=1)[:, 2:161]) ** 2
-        peak = np.percentile(power.sum(1), 95)
+        power = _spectrum(sampled[good])
+        energy = power.sum(1)
+        peak = np.percentile(energy, 95)
         floor = np.percentile(power, 10, axis=0).sum()
         ranges.append(10 * math.log10(max(peak, 1e-9) / max(floor, 1e-9)))
+        if count >= 120 and threshold > 23 and peak > 1e-9:
+            candidates.append((frames, good, energy, peak))
     if not ranges:
         return "insufficient_audio", None
     span = min(ranges)
-    return ("noise" if span < threshold else "clean"), round(span, 4)
+    trigger = None
+    if span < threshold:
+        trigger = "persistent"
+    else:
+        for frames, good, energy, peak in candidates:
+            if count <= 2000:
+                # Restore silent frames to their original positions before scanning.
+                local = np.zeros(count)
+                local[good] = energy
+            else:
+                # Preserve the original global sample. Bound the extra work to 20 two-second blocks.
+                starts = np.linspace(0, count - 100, 20, dtype=int)
+                blocks = frames[starts[:, None] + np.arange(100)].astype("f")
+                local = _spectrum(blocks).sum(-1)
+                local[(blocks**2).mean(-1) <= 4] = 0
+            if _intermittent(local, peak, threshold):
+                trigger = "intermittent"
+                break
+    if details is not None:
+        details["trigger"] = trigger
+    return ("noise" if trigger else "clean"), round(span, 4)
 
 
 def _bounds(start, stop, rate):

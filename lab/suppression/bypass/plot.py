@@ -96,7 +96,7 @@ def plot(source, dest):
     label(
         42,
         767,
-        "Auto uses 41 dB spectral contrast. Forced and auto use full strength when processing.",
+        "Auto checks for persistent and intermittent noise. Both cleanup modes use full strength in this test.",
         11,
         False,
         muted,

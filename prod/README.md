@@ -93,7 +93,7 @@ python prod/speech_boundary.py input.mov --audio-only --suppression auto \
 |---|---|---|
 | `suppression` | `--suppression off/auto/on` | Opt into cleanup. Use `mode` in `enhance` and `suppress`. |
 | `strength` | `--strength` | Linear wet fraction between 0 and 1. At 0 the worker skips the model. At 0.75 it returns 75% enhanced audio and 25% aligned original. Default 1. |
-| `bypass_db` | `--bypass-db` | Auto only. Default 41. Higher thresholds process more recordings. Lower thresholds favor bypass. This value describes spectral contrast. |
+| `bypass_db` | `--bypass-db` | Auto only. Default 41 dB. Higher values enable more cleanup. The setting controls the whole-clip threshold and the lower energy limit of the intermittent check. |
 | `detect_on` | `--detect-on original/processed` | Default `processed`. A bypass always analyzes the original. Choose `original` to audition the effect without moving the suggested cuts. |
 | `output_wav` | `--output-wav` | Optional path to a **new** WAV in an existing directory. Exports the selected range, including pauses. Nothing is written by default. Existing files are refused. |
 | `stream` | `--stream` | Zero-based index among audio streams, default 0. |
@@ -124,10 +124,13 @@ Inside an extracted ZIP, import `speech_boundary` and `suppression` without the 
 
 - `segments` use **16 kHz, source-relative** indices. The `suppression` block reports **native-rate** `start_sample`, `stop_sample`, `frames`, `sample_rate` and `channels` for the rendered interval. Subtract its start time before using a source-relative cut in an excerpt. Running on a subrange changes the detector's available context.
 - The block also gives the requested `mode`, `strength`, `applied`, `reason`, `range_db`, `bypass_db`, `model` and actual `detected_on`. The original call with all defaults preserves the old JSON schema. `off`, `zero_strength`, `silence`, `too_short`, `insufficient_audio` and `clean` leave the inputs dry. `forced` and `noise` invoke the model.
-- Auto examines 20 ms frames in each channel, ignores near-digital silence and measures the contrast between loud frames and persistent background energy. Fewer than 25 usable frames on every channel triggers bypass. For long inputs it samples up to 2,000 frames per channel. The lowest channel contrast drives a single decision. Isolated noises and other speakers can slip through. Loud continuous material can be treated as noise.
+- In auto mode, `trigger` reports `persistent` when the whole-clip spectral contrast (`range_db`) falls below `bypass_db`. If the first check passes the audio through, `intermittent` can still activate cleanup. A measured clean bypass has `trigger: null`. The field is absent if the worker skips measurement. Use `applied` for the overall decision.
+- The first check compares loud frames against the persistent background in each channel. It uses up to 2,000 evenly spaced 20 ms frames and requires 25 usable frames on at least one channel.
+- The second check looks for repeated quieter sound in 400 ms windows. It needs at least 2.4 seconds of audio. For tracks longer than 40 seconds it samples 20 contiguous two-second blocks across the track. It never treats time gaps between blocks as continuous audio. Either channel can turn on cleanup for the whole range.
+- Short noises or voices that overlap throughout a phrase can still get through. A sustained quiet passage can also trigger the effect. Use `on` for a known noisy interval and `off` for a clean take you want to preserve.
 - Each processed range uses one local render at 48 kHz, with delay compensation and 200 ms of end padding. The worker restores the original rate and frame count before blending. `reduce_rumble` remains a separate analysis-only option. Use dialogue tracks, as suppression can change ambience and music. Processing uses memory and temporary disk proportional to the selected duration.
 
-On held-out real recordings, auto bypassed 96/115 clean audiobook clips and processed 161/223 field clips with low predicted background quality. It missed 10/24 noisy typing clips. For short bursts, select the affected range and try `on`.
+On held-out real recordings, auto bypassed 96/115 clean audiobook clips and processed 163/223 field clips with low predicted background quality. It missed 10/24 noisy typing clips. For short bursts, select the affected range and try `on`.
 
 [Bypass results and limitations](../lab/suppression/bypass/) · [Comparison of enhancement methods](../lab/suppression/)
 

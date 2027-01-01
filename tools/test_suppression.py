@@ -41,6 +41,48 @@ class CleanupTests(unittest.TestCase):
                 np.testing.assert_array_equal(x, result)
                 json.dumps(meta, allow_nan=False)
 
+    def test_demo_routes_and_clean_identity(self):
+        # The demo retains the unedited audio with exact sample offsets, including the missed clip.
+        demo = Path(__file__).resolve().parents[1] / "docs/examples"
+        pcm, rate = audio._load(demo / "Speech_Boundary_Comparison.mp4", None, 0, 0, None)
+        self.assertEqual(rate, 44100)
+        cases = json.loads((demo / "recordings.json").read_text())
+        for clip, trigger in zip(cases, [None, "intermittent", "persistent"], strict=True):
+            i = clip["first_sample"]
+            x = pcm[i : i + clip["frames"]]
+            with self.subTest(clip=clip["name"]), patch.object(audio, "_render", return_value=x) as render:
+                output, meta = audio.suppress(x, rate, strength=0.75)
+                self.assertEqual(meta["trigger"], trigger)
+                self.assertEqual(render.called, trigger is not None)
+                self.assertEqual(meta["range_db"] < 41, trigger == "persistent")
+                if trigger is None:
+                    self.assertIs(output, x)
+
+    def test_intermittent_requires_repeated_evidence(self):
+        sr = 16000
+        x = self.rng.integers(-10, 11, size=10 * sr, dtype="i2")
+        x[: 2 * sr] = self.noisy
+        x[3 * sr : 4 * sr] = self.noisy[:sr] // 16
+        with patch.object(audio, "_render", side_effect=AssertionError("Unexpected cleanup")):
+            self.assertEqual(audio.suppress(x)[1]["reason"], "clean")
+            # Silent gaps must remain in place when scanning the quieter events.
+            chopped = x.copy()
+            chopped[3 * sr :] = 0
+            for i in range(3, 10):
+                chopped[i * sr : i * sr + 3200] = self.noisy[:3200] // 16
+            self.assertEqual(audio.suppress(chopped)[1]["reason"], "clean")
+        y = x.copy()
+        y[7 * sr : 8 * sr] = self.noisy[sr:] // 16
+        for sample in (y, np.column_stack((x, y)), np.tile(y, 5)):
+            with self.subTest(shape=sample.shape), patch.object(audio, "_render", return_value=sample) as fn:
+                _, meta = audio.suppress(sample)
+                self.assertEqual(meta["trigger"], "intermittent")
+                self.assertGreater(meta["range_db"], 41)
+                self.assertEqual(audio.suppress(sample, bypass_db=25)[1]["reason"], "clean")
+                self.assertEqual(audio.suppress(sample, mode="off")[1]["reason"], "off")
+                self.assertEqual(audio.suppress(sample, strength=0)[1]["reason"], "zero_strength")
+                fn.assert_called_once()
+
     def test_strength_and_override(self):
         dry = self.noisy.copy()
         wet = -dry

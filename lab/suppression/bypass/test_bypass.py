@@ -28,9 +28,18 @@ class BypassTests(unittest.TestCase):
                 [len({r["group"] for r in rows if (r["category"] == "clean") == c}) for c in (False, True)],
                 expected,
             )
+            changed = []
+            for r in rows:
+                original = float(r["range_db"]) < 41
+                current = r["reason"] == "noise"
+                if current != original:
+                    self.assertTrue(current)
+                    self.assertNotEqual(r["category"], "clean")
+                    self.assertLessEqual(float(r["raw_background"]), 3)
+                    changed.append(r["id"])
+            self.assertEqual(len(changed), 3 if rows is dev else 2)
         for r in test:
             apply = r["reason"] == "noise"
-            self.assertEqual(apply, float(r["range_db"]) < 41)
             if not apply:
                 self.assertEqual(int(r["unchanged"]), 1)
             for k in METRICS:
@@ -39,6 +48,19 @@ class BypassTests(unittest.TestCase):
                 )
         self.check_table("summary.csv", summarize(test))
         self.check_table("calibration.csv", sweep(dev))
+
+    def test_overlap_controls(self):
+        readers = {r["id"]: r["group"] for r in read(RESULTS / "trials.csv") if r["category"] == "clean"}
+        rows = read(RESULTS / "overlap.csv")
+        self.assertEqual(len(rows), 3 * len(readers))
+        for sir, detected in ((5, 42), (10, 41), (15, 36)):
+            panel = [r for r in rows if int(r["sir_db"]) == sir]
+            for role in ("target", "other"):
+                self.assertCountEqual([r[role] for r in panel], list(readers))
+            self.assertEqual(sum(r["trigger"] != "bypass" for r in panel), detected)
+            for r in panel:
+                self.assertNotEqual(readers[r["target"]], readers[r["other"]])
+                self.assertEqual(r["trigger"] != "bypass", float(r["range_db"]) < 41)
 
     def test_cut_tables(self):
         prev = [json.loads(l) for l in (HERE / "results/predictions.jsonl").read_text().splitlines()]

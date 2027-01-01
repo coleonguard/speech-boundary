@@ -57,7 +57,7 @@ python prod/speech_boundary.py input.mov --profile commercial --suppression auto
 
 This example uses the original signal for detection. Select `--detect-on processed` to analyze cleaned audio. For audio alone, use `--audio-only` and omit both `--profile` and `--detect-on`. The separate `reduce_rumble` filter still changes only the analysis signal.
 
-On [held-out real recordings](lab/suppression/bypass/), auto left **96 of 115 clean audiobook excerpts** untouched and processed **161 of 223 field excerpts** estimated to be noisy by DNSMOS. It detected persistent fans more reliably than intermittent typing.
+Auto checks for steady noise and for quieter sound that persists between louder phrases. On the [same held-out recordings](lab/suppression/bypass/#what-changed), the update processed **163 of 223** field excerpts estimated to be noisy by DNSMOS, up from 161. It left the same **96 of 115** clean audiobook excerpts and **821 of 824** clean VoiceBank references untouched. All 96 timing trials produced identical cuts before and after the update.
 
 On a controlled timing panel of 24 readers, full-strength auto processing improved noisy segment F1 from **61.98% to 93.15%** and cut p95 boundary error from **772 to 204 ms**. Clean p95 was **56 ms off, 83 ms auto, 140 ms forced**.
 
